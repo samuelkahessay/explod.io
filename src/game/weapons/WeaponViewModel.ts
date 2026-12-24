@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ThemeType } from '@/config/themeConfig';
 import { LAYER_WEAPON } from '../core/SceneManager';
 
@@ -33,6 +34,12 @@ export class WeaponViewModel {
 
   // Muzzle offset relative to weapon group (where the barrel ends)
   private muzzleLocalOffset: THREE.Vector3 = new THREE.Vector3(0, 0, -0.66);
+
+  // Scratch objects to avoid per-frame allocations in update()
+  private readonly scratchCameraRotMatrix = new THREE.Matrix4();
+  private readonly scratchOffset = new THREE.Vector3();
+  private readonly scratchRecoilQuat = new THREE.Quaternion();
+  private readonly scratchRecoilEuler = new THREE.Euler();
 
   constructor(scene: THREE.Scene, camera: THREE.Camera, theme: ThemeType = 'DEFAULT') {
     this.scene = scene;
@@ -168,9 +175,7 @@ export class WeaponViewModel {
     stripe.position.z = -0.45;
     group.add(stripe);
 
-    this.applyWeaponRendering(group);
-
-    return group;
+    return this.batchStaticGroup(group);
   }
 
   private createCandyCaneWeapon(): THREE.Group {
@@ -320,9 +325,39 @@ export class WeaponViewModel {
       group.add(berry);
     });
 
-    this.applyWeaponRendering(group);
+    return this.batchStaticGroup(group);
+  }
 
-    return group;
+  private batchStaticGroup(source: THREE.Group): THREE.Group {
+    source.updateMatrixWorld(true);
+    const byMaterial = new Map<THREE.Material, THREE.BufferGeometry[]>();
+    const sourceGeometries = new Set<THREE.BufferGeometry>();
+
+    source.traverse((child) => {
+      if (!(child instanceof THREE.Mesh) || Array.isArray(child.material)) return;
+      sourceGeometries.add(child.geometry);
+      const baked = child.geometry.clone();
+      baked.applyMatrix4(child.matrixWorld);
+      const bucket = byMaterial.get(child.material);
+      if (bucket) {
+        bucket.push(baked);
+      } else {
+        byMaterial.set(child.material, [baked]);
+      }
+    });
+
+    const batched = new THREE.Group();
+    byMaterial.forEach((geometries, material) => {
+      const merged = mergeGeometries(geometries, false);
+      geometries.forEach((g) => g.dispose());
+      if (merged) {
+        batched.add(new THREE.Mesh(merged, material));
+      }
+    });
+    sourceGeometries.forEach((g) => g.dispose());
+
+    this.applyWeaponRendering(batched);
+    return batched;
   }
 
   private applyWeaponRendering(group: THREE.Group): void {
@@ -363,31 +398,26 @@ export class WeaponViewModel {
       this.recoilAmount = Math.max(0, this.recoilAmount - deltaTime * recoilRecovery);
     }
 
-    // Position weapon relative to camera
-    const cameraMatrix = new THREE.Matrix4();
-    cameraMatrix.copy(this.camera.matrixWorld);
-
     // Interpolate between base and ADS offset
-    const offset = this.baseOffset.clone().lerp(this.adsOffset, this.adsProgress);
+    const offset = this.scratchOffset.copy(this.baseOffset).lerp(this.adsOffset, this.adsProgress);
     offset.x += bobX;
     offset.y += bobY;
     offset.z += this.recoilAmount * 0.15 * (1 - this.adsProgress * 0.5); // Less recoil offset when ADS
 
     // Apply offset in camera space
-    const worldOffset = offset.clone().applyMatrix4(
-      new THREE.Matrix4().extractRotation(cameraMatrix)
-    );
+    this.scratchCameraRotMatrix.extractRotation(this.camera.matrixWorld);
+    offset.applyMatrix4(this.scratchCameraRotMatrix);
 
-    this.weaponGroup.position.copy(this.camera.position).add(worldOffset);
+    this.weaponGroup.position.copy(this.camera.position).add(offset);
 
     // Match camera rotation with slight recoil rotation
     this.weaponGroup.quaternion.copy(this.camera.quaternion);
 
     // Add recoil rotation (pitch up, reduced when ADS)
-    const recoilRotation = new THREE.Quaternion();
     const recoilPitch = -this.recoilAmount * 0.3 * (1 - this.adsProgress * 0.5);
-    recoilRotation.setFromEuler(new THREE.Euler(recoilPitch, 0, 0));
-    this.weaponGroup.quaternion.multiply(recoilRotation);
+    this.scratchRecoilEuler.set(recoilPitch, 0, 0);
+    this.scratchRecoilQuat.setFromEuler(this.scratchRecoilEuler);
+    this.weaponGroup.quaternion.multiply(this.scratchRecoilQuat);
   }
 
   public triggerRecoil(): void {

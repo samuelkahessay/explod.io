@@ -1,13 +1,36 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GAME_CONFIG } from '@/config/gameConfig';
 import { ThemeType } from '@/config/themeConfig';
 import { ProceduralTextures } from '../utils/ProceduralTextures';
+import { setVertexColor } from '../utils/setVertexColor';
+
+function createEmissiveInstanceMaterial(
+  params: THREE.MeshStandardMaterialParameters
+): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({
+    ...params,
+    color: 0xffffff,
+    emissive: 0xffffff,
+  });
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance *= vColor;\n#endif'
+    );
+  };
+  material.customProgramCacheKey = () => 'emissive-vcolor';
+  return material;
+}
 
 export class Arena {
   private scene: THREE.Scene;
   private theme: ThemeType;
   private readonly SIZE = GAME_CONFIG.ARENA.SIZE;
   private readonly WALL_HEIGHT = GAME_CONFIG.ARENA.WALL_HEIGHT;
+  private readonly invisibleColliderMaterial = new THREE.MeshBasicMaterial({
+    visible: false,
+  });
 
   constructor(scene: THREE.Scene, theme: ThemeType = 'DEFAULT') {
     this.scene = scene;
@@ -68,19 +91,26 @@ export class Arena {
       { x: this.SIZE / 2, z: 0, rotY: -Math.PI / 2 }, // East
     ];
 
-    positions.forEach((pos) => {
-      const geometry = new THREE.BoxGeometry(this.SIZE, this.WALL_HEIGHT, 1);
-      const wall = new THREE.Mesh(geometry, wallMaterial);
+    const wallGeometry = new THREE.BoxGeometry(this.SIZE, this.WALL_HEIGHT, 1);
+    const walls = new THREE.InstancedMesh(wallGeometry, wallMaterial, positions.length);
+    const matrix = new THREE.Matrix4();
 
-      wall.position.set(pos.x, this.WALL_HEIGHT / 2, pos.z);
-      wall.rotation.y = pos.rotY;
-      wall.castShadow = true;
-      wall.receiveShadow = true;
-      wall.userData.type = 'wall';
-      wall.userData.collidable = true;
+    positions.forEach((pos, index) => {
+      matrix.makeRotationY(pos.rotY).setPosition(pos.x, this.WALL_HEIGHT / 2, pos.z);
+      walls.setMatrixAt(index, matrix);
 
-      this.scene.add(wall);
+      const collider = new THREE.Mesh(wallGeometry, this.invisibleColliderMaterial);
+      collider.position.set(pos.x, this.WALL_HEIGHT / 2, pos.z);
+      collider.rotation.y = pos.rotY;
+      collider.userData.type = 'wall';
+      collider.userData.collidable = true;
+      this.scene.add(collider);
     });
+
+    walls.castShadow = true;
+    walls.receiveShadow = true;
+    walls.computeBoundingSphere();
+    this.scene.add(walls);
   }
 
   private createObstacles(): void {
@@ -132,29 +162,35 @@ export class Arena {
       { x: 12, z: 12, width: 4, height: 0.8, depth: 4 },
     ];
 
+    const visualGeometries: THREE.BufferGeometry[] = [];
+
     obstacleData.forEach((data) => {
-      const geometry = new THREE.BoxGeometry(data.width, data.height, data.depth);
-      const obstacle = new THREE.Mesh(geometry, obstacleMaterial);
+      const colliderGeometry = new THREE.BoxGeometry(data.width, data.height, data.depth);
+      const collider = new THREE.Mesh(colliderGeometry, this.invisibleColliderMaterial);
+      collider.position.set(data.x, data.height / 2, data.z);
+      collider.userData.type = 'obstacle';
+      collider.userData.collidable = true;
+      this.scene.add(collider);
 
-      obstacle.position.set(data.x, data.height / 2, data.z);
-      obstacle.castShadow = true;
-      obstacle.receiveShadow = true;
-      obstacle.userData.type = 'obstacle';
-      obstacle.userData.collidable = true;
-
-      this.scene.add(obstacle);
+      const visualGeometry = colliderGeometry.clone();
+      visualGeometry.translate(data.x, data.height / 2, data.z);
+      visualGeometries.push(visualGeometry);
     });
+
+    const mergedObstacles = mergeGeometries(visualGeometries, false);
+    visualGeometries.forEach((g) => g.dispose());
+
+    if (mergedObstacles) {
+      const obstaclesMesh = new THREE.Mesh(mergedObstacles, obstacleMaterial);
+      obstaclesMesh.castShadow = true;
+      obstaclesMesh.receiveShadow = true;
+      this.scene.add(obstaclesMesh);
+    }
   }
 
   private createChristmasDecorations(): void {
-    // Create a large Christmas tree in the center
-    this.createChristmasTree(0, 0);
-
-    // Add smaller trees around the arena
-    this.createChristmasTree(-15, 15, 0.6);
-    this.createChristmasTree(15, -15, 0.6);
-    this.createChristmasTree(-15, -15, 0.5);
-    this.createChristmasTree(15, 15, 0.5);
+    // Create all five Christmas trees in shared batched meshes
+    this.createChristmasTrees();
 
     // Add presents scattered around
     this.createPresents();
@@ -166,34 +202,15 @@ export class Arena {
     this.createStringLights();
   }
 
-  private createChristmasTree(x: number, z: number, scale: number = 1): void {
-    const treeGroup = new THREE.Group();
+  private createChristmasTrees(): void {
+    const trees = [
+      { x: 0, z: 0, scale: 1 },
+      { x: -15, z: 15, scale: 0.6 },
+      { x: 15, z: -15, scale: 0.6 },
+      { x: -15, z: -15, scale: 0.5 },
+      { x: 15, z: 15, scale: 0.5 },
+    ];
 
-    // Invisible collision box for spawn prevention (base of tree)
-    const collisionGeometry = new THREE.BoxGeometry(3 * scale, 4 * scale, 3 * scale);
-    const collisionMaterial = new THREE.MeshBasicMaterial({
-      visible: false,
-    });
-    const collisionBox = new THREE.Mesh(collisionGeometry, collisionMaterial);
-    collisionBox.position.set(x, 2 * scale, z);
-    collisionBox.userData.type = 'obstacle';
-    collisionBox.userData.collidable = true;
-    this.scene.add(collisionBox);
-
-    // Tree trunk
-    const trunkGeometry = new THREE.CylinderGeometry(0.3 * scale, 0.4 * scale, 1 * scale, 8);
-    const trunkMaterial = new THREE.MeshStandardMaterial({
-      color: 0x4a3728,
-      roughness: 0.9,
-      metalness: 0.0,
-    });
-    const trunk = new THREE.Mesh(trunkGeometry, trunkMaterial);
-    trunk.position.y = 0.5 * scale;
-    trunk.castShadow = true;
-    trunk.receiveShadow = true;
-    treeGroup.add(trunk);
-
-    // Tree layers (cones)
     const treeColors = [0x1a5a1a, 0x2d6b2d, 0x228b22];
     const layerData = [
       { radius: 2.5, height: 3, y: 2.5 },
@@ -201,74 +218,134 @@ export class Arena {
       { radius: 1.5, height: 2, y: 6 },
       { radius: 0.8, height: 1.5, y: 7.2 },
     ];
+    const ornamentColors = [0xff0000, 0x0000ff, 0xffd700, 0xc0c0c0, 0x00ff00].map(
+      (hex) => new THREE.Color(hex)
+    );
 
-    layerData.forEach((layer, i) => {
-      const coneGeometry = new THREE.ConeGeometry(
-        layer.radius * scale,
-        layer.height * scale,
-        12
-      );
-      const coneMaterial = new THREE.MeshStandardMaterial({
-        color: treeColors[i % treeColors.length],
-        roughness: 0.8,
+    const trunks = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.3, 0.4, 1, 8),
+      new THREE.MeshStandardMaterial({
+        color: 0x4a3728,
+        roughness: 0.9,
         metalness: 0.0,
-      });
-      const cone = new THREE.Mesh(coneGeometry, coneMaterial);
-      cone.position.y = layer.y * scale;
-      cone.castShadow = true;
-      cone.receiveShadow = true;
-      treeGroup.add(cone);
+      }),
+      trees.length
+    );
+
+    const stars = new THREE.InstancedMesh(
+      new THREE.OctahedronGeometry(0.4, 0),
+      new THREE.MeshStandardMaterial({
+        color: 0xffd700,
+        emissive: 0xffd700,
+        emissiveIntensity: 0.8,
+        roughness: 0.2,
+        metalness: 0.8,
+      }),
+      trees.length
+    );
+
+    const ornamentGeometry = new THREE.SphereGeometry(0.15, 8, 8);
+    const ornamentMaterial = createEmissiveInstanceMaterial({
+      emissiveIntensity: 0.3,
+      roughness: 0.3,
+      metalness: 0.6,
     });
 
-    // Star on top
-    const starGeometry = new THREE.OctahedronGeometry(0.4 * scale, 0);
-    const starMaterial = new THREE.MeshStandardMaterial({
-      color: 0xffd700,
-      emissive: 0xffd700,
-      emissiveIntensity: 0.8,
-      roughness: 0.2,
-      metalness: 0.8,
-    });
-    const star = new THREE.Mesh(starGeometry, starMaterial);
-    star.position.y = 8.2 * scale;
-    star.rotation.y = Math.PI / 4;
-    treeGroup.add(star);
+    const coneGeometries: THREE.BufferGeometry[] = [];
+    const matrix = new THREE.Matrix4();
+    const scaleVec = new THREE.Vector3();
+    const starQuat = new THREE.Quaternion().setFromAxisAngle(
+      new THREE.Vector3(0, 1, 0),
+      Math.PI / 4
+    );
+    const identityQuat = new THREE.Quaternion();
+    const posVec = new THREE.Vector3();
 
-    // Add ornaments (colored spheres)
-    const ornamentColors = [0xff0000, 0x0000ff, 0xffd700, 0xc0c0c0, 0x00ff00];
-    const ornamentCount = Math.floor(20 * scale);
-
-    for (let i = 0; i < ornamentCount; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const layerIndex = Math.floor(Math.random() * layerData.length);
-      const layer = layerData[layerIndex];
-      const radiusAtHeight = layer.radius * 0.7 * scale;
-
-      const ornamentGeometry = new THREE.SphereGeometry(0.15 * scale, 8, 8);
-      const ornamentMaterial = new THREE.MeshStandardMaterial({
-        color: ornamentColors[i % ornamentColors.length],
-        emissive: ornamentColors[i % ornamentColors.length],
-        emissiveIntensity: 0.3,
-        roughness: 0.3,
-        metalness: 0.6,
-      });
-      const ornament = new THREE.Mesh(ornamentGeometry, ornamentMaterial);
-
-      ornament.position.set(
-        Math.cos(angle) * radiusAtHeight,
-        layer.y * scale - (Math.random() * layer.height * 0.3 * scale),
-        Math.sin(angle) * radiusAtHeight
+    trees.forEach(({ x, z, scale }, treeIndex) => {
+      // Invisible collision box for spawn prevention (base of tree)
+      const collisionBox = new THREE.Mesh(
+        new THREE.BoxGeometry(3 * scale, 4 * scale, 3 * scale),
+        this.invisibleColliderMaterial
       );
-      treeGroup.add(ornament);
+      collisionBox.position.set(x, 2 * scale, z);
+      collisionBox.userData.type = 'obstacle';
+      collisionBox.userData.collidable = true;
+      this.scene.add(collisionBox);
+
+      // Trunk instance
+      posVec.set(x, 0.5 * scale, z);
+      scaleVec.setScalar(scale);
+      matrix.compose(posVec, identityQuat, scaleVec);
+      trunks.setMatrixAt(treeIndex, matrix);
+
+      // Tree layers (cones)
+      layerData.forEach((layer, i) => {
+        const coneGeometry = new THREE.ConeGeometry(
+          layer.radius * scale,
+          layer.height * scale,
+          12
+        );
+        coneGeometry.translate(x, layer.y * scale, z);
+        setVertexColor(coneGeometry, treeColors[i % treeColors.length]);
+        coneGeometries.push(coneGeometry);
+      });
+
+      // Star instance
+      posVec.set(x, 8.2 * scale, z);
+      matrix.compose(posVec, starQuat, scaleVec);
+      stars.setMatrixAt(treeIndex, matrix);
+
+      // One batch per tree lets the renderer cull ornaments outside the view.
+      const ornamentCount = Math.floor(20 * scale);
+      const ornaments = new THREE.InstancedMesh(ornamentGeometry, ornamentMaterial, ornamentCount);
+      for (let i = 0; i < ornamentCount; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const layerIndex = Math.floor(Math.random() * layerData.length);
+        const layer = layerData[layerIndex];
+        const radiusAtHeight = layer.radius * 0.7 * scale;
+
+        posVec.set(
+          x + Math.cos(angle) * radiusAtHeight,
+          layer.y * scale - Math.random() * layer.height * 0.3 * scale,
+          z + Math.sin(angle) * radiusAtHeight
+        );
+        matrix.compose(posVec, identityQuat, scaleVec);
+        ornaments.setMatrixAt(i, matrix);
+        ornaments.setColorAt(i, ornamentColors[i % ornamentColors.length]);
+      }
+
+      this.scene.add(ornaments);
+
+      // Point light at the top for glow effect
+      const treeLight = new THREE.PointLight(0xffd700, 2 * scale, 10 * scale);
+      treeLight.position.set(x, 8 * scale, z);
+      this.scene.add(treeLight);
+    });
+
+    trunks.castShadow = true;
+    trunks.receiveShadow = true;
+    trunks.computeBoundingSphere();
+    this.scene.add(trunks);
+
+    const mergedCones = mergeGeometries(coneGeometries, false);
+    coneGeometries.forEach((g) => g.dispose());
+    if (mergedCones) {
+      const conesMesh = new THREE.Mesh(
+        mergedCones,
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          vertexColors: true,
+          roughness: 0.8,
+          metalness: 0.0,
+        })
+      );
+      conesMesh.castShadow = true;
+      conesMesh.receiveShadow = true;
+      this.scene.add(conesMesh);
     }
 
-    // Add point light at the top for glow effect
-    const treeLight = new THREE.PointLight(0xffd700, 2 * scale, 10 * scale);
-    treeLight.position.y = 8 * scale;
-    treeGroup.add(treeLight);
-
-    treeGroup.position.set(x, 0, z);
-    this.scene.add(treeGroup);
+    stars.computeBoundingSphere();
+    this.scene.add(stars);
   }
 
   private createPresents(): void {
@@ -290,67 +367,92 @@ export class Arena {
       { x: -1, z: 1.5, size: 0.5 },
     ];
 
+    const boxes = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(1, 0.8, 1),
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.5,
+        metalness: 0.1,
+      }),
+      presentPositions.length
+    );
+
+    const ribbonGeometries: THREE.BufferGeometry[] = [];
+    const presentMatrix = new THREE.Matrix4();
+    const partMatrix = new THREE.Matrix4();
+    const scaleVec = new THREE.Vector3();
+    const posVec = new THREE.Vector3();
+    const rotQuat = new THREE.Quaternion();
+    const yAxis = new THREE.Vector3(0, 1, 0);
+    const boxColor = new THREE.Color();
+
     presentPositions.forEach((pos, i) => {
       const colors = presentColors[i % presentColors.length];
-      this.createPresent(pos.x, pos.z, pos.size, colors.box, colors.ribbon);
+      const rotY = Math.random() * Math.PI * 2;
+      const { x, z, size } = pos;
+
+      rotQuat.setFromAxisAngle(yAxis, rotY);
+      posVec.set(x, size * 0.4, z);
+      scaleVec.setScalar(size);
+      partMatrix.compose(posVec, rotQuat, scaleVec);
+      boxes.setMatrixAt(i, partMatrix);
+      boxes.setColorAt(i, boxColor.setHex(colors.box));
+
+      presentMatrix.makeRotationY(rotY).setPosition(x, 0, z);
+
+      // Ribbon (horizontal)
+      const ribbonH = new THREE.BoxGeometry(size * 1.02, size * 0.15, size * 0.15);
+      partMatrix.makeTranslation(0, size * 0.4, 0).premultiply(presentMatrix);
+      ribbonH.applyMatrix4(partMatrix);
+      setVertexColor(ribbonH, colors.ribbon);
+      ribbonGeometries.push(ribbonH);
+
+      // Ribbon (vertical)
+      const ribbonV = new THREE.BoxGeometry(size * 0.15, size * 0.82, size * 1.02);
+      partMatrix.makeTranslation(0, size * 0.4, 0).premultiply(presentMatrix);
+      ribbonV.applyMatrix4(partMatrix);
+      setVertexColor(ribbonV, colors.ribbon);
+      ribbonGeometries.push(ribbonV);
+
+      // Bows on top
+      const bow1 = new THREE.TorusGeometry(size * 0.15, size * 0.05, 8, 12);
+      partMatrix
+        .makeRotationY(Math.PI / 4)
+        .setPosition(size * 0.1, size * 0.85, 0)
+        .premultiply(presentMatrix);
+      bow1.applyMatrix4(partMatrix);
+      setVertexColor(bow1, colors.ribbon);
+      ribbonGeometries.push(bow1);
+
+      const bow2 = new THREE.TorusGeometry(size * 0.15, size * 0.05, 8, 12);
+      partMatrix
+        .makeRotationY(-Math.PI / 4)
+        .setPosition(-size * 0.1, size * 0.85, 0)
+        .premultiply(presentMatrix);
+      bow2.applyMatrix4(partMatrix);
+      setVertexColor(bow2, colors.ribbon);
+      ribbonGeometries.push(bow2);
     });
-  }
 
-  private createPresent(
-    x: number,
-    z: number,
-    size: number,
-    boxColor: number,
-    ribbonColor: number
-  ): void {
-    const presentGroup = new THREE.Group();
+    boxes.castShadow = true;
+    boxes.receiveShadow = true;
+    boxes.computeBoundingSphere();
+    this.scene.add(boxes);
 
-    // Box
-    const boxGeometry = new THREE.BoxGeometry(size, size * 0.8, size);
-    const boxMaterial = new THREE.MeshStandardMaterial({
-      color: boxColor,
-      roughness: 0.5,
-      metalness: 0.1,
-    });
-    const box = new THREE.Mesh(boxGeometry, boxMaterial);
-    box.position.y = size * 0.4;
-    box.castShadow = true;
-    box.receiveShadow = true;
-    presentGroup.add(box);
-
-    // Ribbon (horizontal)
-    const ribbonHGeometry = new THREE.BoxGeometry(size * 1.02, size * 0.15, size * 0.15);
-    const ribbonMaterial = new THREE.MeshStandardMaterial({
-      color: ribbonColor,
-      roughness: 0.4,
-      metalness: 0.3,
-    });
-    const ribbonH = new THREE.Mesh(ribbonHGeometry, ribbonMaterial);
-    ribbonH.position.y = size * 0.4;
-    presentGroup.add(ribbonH);
-
-    // Ribbon (vertical)
-    const ribbonVGeometry = new THREE.BoxGeometry(size * 0.15, size * 0.82, size * 1.02);
-    const ribbonV = new THREE.Mesh(ribbonVGeometry, ribbonMaterial);
-    ribbonV.position.y = size * 0.4;
-    presentGroup.add(ribbonV);
-
-    // Bow on top
-    const bowGeometry = new THREE.TorusGeometry(size * 0.15, size * 0.05, 8, 12);
-    const bow1 = new THREE.Mesh(bowGeometry, ribbonMaterial);
-    bow1.position.set(size * 0.1, size * 0.85, 0);
-    bow1.rotation.y = Math.PI / 4;
-    presentGroup.add(bow1);
-
-    const bow2 = new THREE.Mesh(bowGeometry, ribbonMaterial);
-    bow2.position.set(-size * 0.1, size * 0.85, 0);
-    bow2.rotation.y = -Math.PI / 4;
-    presentGroup.add(bow2);
-
-    // Random rotation for variety
-    presentGroup.rotation.y = Math.random() * Math.PI * 2;
-    presentGroup.position.set(x, 0, z);
-    this.scene.add(presentGroup);
+    const mergedRibbons = mergeGeometries(ribbonGeometries, false);
+    ribbonGeometries.forEach((g) => g.dispose());
+    if (mergedRibbons) {
+      const ribbonsMesh = new THREE.Mesh(
+        mergedRibbons,
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          vertexColors: true,
+          roughness: 0.4,
+          metalness: 0.3,
+        })
+      );
+      this.scene.add(ribbonsMesh);
+    }
   }
 
   private createCandyCanes(): void {
@@ -421,13 +523,16 @@ export class Arena {
     for (const mesh of [stripes, hooks]) {
       mesh.castShadow = true;
       mesh.receiveShadow = true;
+      mesh.computeBoundingSphere();
       this.scene.add(mesh);
     }
   }
 
   private createStringLights(): void {
     // Create string lights along the top of walls
-    const lightColors = [0xff0000, 0x00ff00, 0x0000ff, 0xffff00, 0xff00ff];
+    const lightColors = [0xff0000, 0x00ff00, 0x0000ff, 0xffff00, 0xff00ff].map(
+      (hex) => new THREE.Color(hex)
+    );
     const lightSpacing = 3;
     const lightHeight = this.WALL_HEIGHT - 0.3;
     const halfSize = this.SIZE / 2 - 1;
@@ -440,55 +545,47 @@ export class Arena {
       { start: { x: -halfSize, z: halfSize }, dir: { x: 0, z: -1 }, length: this.SIZE - 2 },
     ];
 
+    const bulbGeometry = new THREE.SphereGeometry(0.1, 8, 8);
+    const bulbMaterial = createEmissiveInstanceMaterial({
+      emissiveIntensity: 1,
+      roughness: 0.3,
+      metalness: 0,
+    });
+    const wireGeometry = new THREE.CylinderGeometry(0.02, 0.02, lightSpacing, 4);
+    const wireMaterial = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.9 });
+    const matrix = new THREE.Matrix4();
     let colorIndex = 0;
     wallConfigs.forEach((config) => {
       const numLights = Math.floor(config.length / lightSpacing);
+      const bulbs = new THREE.InstancedMesh(bulbGeometry, bulbMaterial, numLights + 1);
+      const wires = new THREE.InstancedMesh(wireGeometry, wireMaterial, numLights);
+      const alignX = Math.abs(config.dir.x) > 0;
 
       for (let i = 0; i <= numLights; i++) {
         const progress = i / numLights;
         const x = config.start.x + config.dir.x * config.length * progress;
         const z = config.start.z + config.dir.z * config.length * progress;
 
-        // Light bulb (small sphere)
-        const bulbGeometry = new THREE.SphereGeometry(0.1, 8, 8);
-        const bulbMaterial = new THREE.MeshStandardMaterial({
-          color: lightColors[colorIndex % lightColors.length],
-          emissive: lightColors[colorIndex % lightColors.length],
-          emissiveIntensity: 1.0,
-          roughness: 0.3,
-          metalness: 0.0,
-        });
-        const bulb = new THREE.Mesh(bulbGeometry, bulbMaterial);
-        bulb.position.set(x, lightHeight, z);
-        this.scene.add(bulb);
+        matrix.makeTranslation(x, lightHeight, z);
+        bulbs.setMatrixAt(i, matrix);
+        bulbs.setColorAt(i, lightColors[colorIndex % lightColors.length]);
 
-        // Wire between lights (thin cylinder)
         if (i < numLights) {
           const nextX = config.start.x + config.dir.x * config.length * ((i + 1) / numLights);
           const nextZ = config.start.z + config.dir.z * config.length * ((i + 1) / numLights);
 
-          const wireGeometry = new THREE.CylinderGeometry(0.02, 0.02, lightSpacing, 4);
-          const wireMaterial = new THREE.MeshStandardMaterial({
-            color: 0x222222,
-            roughness: 0.9,
-          });
-          const wire = new THREE.Mesh(wireGeometry, wireMaterial);
-
-          // Position wire between bulbs
-          wire.position.set((x + nextX) / 2, lightHeight, (z + nextZ) / 2);
-
-          // Rotate wire to align with direction
-          if (Math.abs(config.dir.x) > 0) {
-            wire.rotation.z = Math.PI / 2;
+          if (alignX) {
+            matrix.makeRotationZ(Math.PI / 2);
           } else {
-            wire.rotation.x = Math.PI / 2;
+            matrix.makeRotationX(Math.PI / 2);
           }
-
-          this.scene.add(wire);
+          matrix.setPosition((x + nextX) / 2, lightHeight, (z + nextZ) / 2);
+          wires.setMatrixAt(i, matrix);
         }
 
         colorIndex++;
       }
+      this.scene.add(bulbs, wires);
     });
   }
 }

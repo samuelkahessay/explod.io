@@ -68,7 +68,9 @@ export class ParticleSystem {
       sizeAttenuation: true,
     });
 
+    this.geometry.setDrawRange(0, 0);
     this.points = new THREE.Points(this.geometry, this.material);
+    this.points.visible = false;
     this.scene.add(this.points);
   }
 
@@ -133,6 +135,14 @@ export class ParticleSystem {
   }
 
   public update(deltaTime: number): void {
+    if (this.particles.length === 0) {
+      if (this.points.visible) {
+        this.points.visible = false;
+        this.geometry.setDrawRange(0, 0);
+      }
+      return;
+    }
+
     const positions = this.geometry.attributes.position.array as Float32Array;
     const colors = this.geometry.attributes.color.array as Float32Array;
     const sizes = this.geometry.attributes.size.array as Float32Array;
@@ -174,10 +184,13 @@ export class ParticleSystem {
     // Trim the array to only keep live particles
     this.particles.length = writeIndex;
 
-    this.geometry.attributes.position.needsUpdate = true;
-    this.geometry.attributes.color.needsUpdate = true;
-    this.geometry.attributes.size.needsUpdate = true;
-    this.geometry.setDrawRange(0, this.particles.length);
+    this.points.visible = writeIndex > 0;
+    this.geometry.setDrawRange(0, writeIndex);
+    if (writeIndex > 0) {
+      this.geometry.attributes.position.needsUpdate = true;
+      this.geometry.attributes.color.needsUpdate = true;
+      this.geometry.attributes.size.needsUpdate = true;
+    }
   }
 
   public getParticleCount(): number {
@@ -186,6 +199,8 @@ export class ParticleSystem {
 
   public clear(): void {
     this.particles = [];
+    this.points.visible = false;
+    this.geometry.setDrawRange(0, 0);
   }
 
   public dispose(): void {

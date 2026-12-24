@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { setVertexColor } from '../utils/setVertexColor';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Entity } from './Entity';
 import { IDamageable, EnemyConfig } from '../types/GameTypes';
 import {
@@ -268,18 +270,42 @@ export class HumanoidEnemy extends Entity implements IDamageable {
     return gunGroup;
   }
 
+  private addColoredParts(
+    headMesh: THREE.Mesh,
+    parts: Array<{ geometry: THREE.BufferGeometry; color: number }>,
+    material: THREE.Material
+  ): void {
+    for (const { geometry, color } of parts) {
+      setVertexColor(geometry, color);
+    }
+
+    const geometries = parts.map((p) => p.geometry);
+    const merged = mergeGeometries(geometries, false);
+    geometries.forEach((g) => g.dispose());
+
+    if (merged) {
+      headMesh.add(new THREE.Mesh(merged, material));
+    } else {
+      material.dispose();
+    }
+  }
+
   private createEyes(headMesh: THREE.Mesh): void {
-    // Robot sensor lights (glowing cyan)
-    const eyeGeometry = new THREE.BoxGeometry(0.1, 0.06, 0.06);
-    const eyeMaterial = new THREE.MeshBasicMaterial({ color: 0x00ffff });
+    const leftEye = new THREE.BoxGeometry(0.1, 0.06, 0.06).translate(-0.1, 0.05, 0.21);
+    const rightEye = new THREE.BoxGeometry(0.1, 0.06, 0.06).translate(0.1, 0.05, 0.21);
+    const tip = new THREE.SphereGeometry(0.03, 8, 8).translate(0, 0.33, 0);
 
-    const leftEye = new THREE.Mesh(eyeGeometry, eyeMaterial);
-    leftEye.position.set(-0.1, 0.05, 0.21);
+    this.addColoredParts(
+      headMesh,
+      [
+        { geometry: leftEye, color: 0x00ffff },
+        { geometry: rightEye, color: 0x00ffff },
+        { geometry: tip, color: 0xff3300 },
+      ],
+      new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true })
+    );
 
-    const rightEye = new THREE.Mesh(eyeGeometry, eyeMaterial);
-    rightEye.position.set(0.1, 0.05, 0.21);
-
-    // Add antenna on top
+    // Metallic antenna on top
     const antennaGeometry = new THREE.CylinderGeometry(0.02, 0.02, 0.15, 6);
     const antennaMaterial = new THREE.MeshStandardMaterial({
       color: 0x444444,
@@ -289,13 +315,7 @@ export class HumanoidEnemy extends Entity implements IDamageable {
     const antenna = new THREE.Mesh(antennaGeometry, antennaMaterial);
     antenna.position.set(0, 0.25, 0);
 
-    // Add glowing tip to antenna
-    const tipGeometry = new THREE.SphereGeometry(0.03, 8, 8);
-    const tipMaterial = new THREE.MeshBasicMaterial({ color: 0xff3300 });
-    const tip = new THREE.Mesh(tipGeometry, tipMaterial);
-    tip.position.set(0, 0.33, 0);
-
-    headMesh.add(leftEye, rightEye, antenna, tip);
+    headMesh.add(antenna);
   }
 
   private getLimbColor(type: LimbType): number {
@@ -337,108 +357,92 @@ export class HumanoidEnemy extends Entity implements IDamageable {
   }
 
   private createGingerbreadFace(headMesh: THREE.Mesh): void {
-    const icingMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const leftEye = new THREE.SphereGeometry(0.06, 8, 8).translate(-0.1, 0.05, 0.2);
+    const rightEye = new THREE.SphereGeometry(0.06, 8, 8).translate(0.1, 0.05, 0.2);
+    const leftPupil = new THREE.SphereGeometry(0.03, 6, 6).translate(-0.1, 0.05, 0.23);
+    const rightPupil = new THREE.SphereGeometry(0.03, 6, 6).translate(0.1, 0.05, 0.23);
+    const smile = new THREE.TorusGeometry(0.1, 0.02, 8, 12, Math.PI);
+    smile.applyMatrix4(
+      new THREE.Matrix4()
+        .makeRotationFromEuler(new THREE.Euler(Math.PI / 2, 0, Math.PI))
+        .setPosition(0, -0.08, 0.2)
+    );
 
-    // White icing eyes
-    const eyeGeometry = new THREE.SphereGeometry(0.06, 8, 8);
-    const leftEye = new THREE.Mesh(eyeGeometry, icingMaterial);
-    leftEye.position.set(-0.1, 0.05, 0.2);
-    const rightEye = new THREE.Mesh(eyeGeometry, icingMaterial);
-    rightEye.position.set(0.1, 0.05, 0.2);
-
-    // Black pupils
-    const pupilMaterial = new THREE.MeshBasicMaterial({ color: 0x000000 });
-    const pupilGeometry = new THREE.SphereGeometry(0.03, 6, 6);
-    const leftPupil = new THREE.Mesh(pupilGeometry, pupilMaterial);
-    leftPupil.position.set(-0.1, 0.05, 0.23);
-    const rightPupil = new THREE.Mesh(pupilGeometry, pupilMaterial);
-    rightPupil.position.set(0.1, 0.05, 0.23);
-
-    // Icing smile
-    const smileGeometry = new THREE.TorusGeometry(0.1, 0.02, 8, 12, Math.PI);
-    const smile = new THREE.Mesh(smileGeometry, icingMaterial);
-    smile.position.set(0, -0.08, 0.2);
-    smile.rotation.x = Math.PI / 2;
-    smile.rotation.z = Math.PI;
-
-    headMesh.add(leftEye, rightEye, leftPupil, rightPupil, smile);
+    this.addColoredParts(
+      headMesh,
+      [
+        { geometry: leftEye, color: 0xffffff },
+        { geometry: rightEye, color: 0xffffff },
+        { geometry: leftPupil, color: 0x000000 },
+        { geometry: rightPupil, color: 0x000000 },
+        { geometry: smile, color: 0xffffff },
+      ],
+      new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true })
+    );
   }
 
   private createElfFace(headMesh: THREE.Mesh): void {
-    // Regular eyes
-    const eyeGeometry = new THREE.BoxGeometry(0.08, 0.08, 0.05);
-    const eyeMaterial = new THREE.MeshBasicMaterial({ color: 0x000000 });
+    const leftEye = new THREE.BoxGeometry(0.08, 0.08, 0.05).translate(-0.1, 0.05, 0.2);
+    const rightEye = new THREE.BoxGeometry(0.08, 0.08, 0.05).translate(0.1, 0.05, 0.2);
+    this.addColoredParts(
+      headMesh,
+      [
+        { geometry: leftEye, color: 0x000000 },
+        { geometry: rightEye, color: 0x000000 },
+      ],
+      new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true })
+    );
 
-    const leftEye = new THREE.Mesh(eyeGeometry, eyeMaterial);
-    leftEye.position.set(-0.1, 0.05, 0.2);
-    const rightEye = new THREE.Mesh(eyeGeometry, eyeMaterial);
-    rightEye.position.set(0.1, 0.05, 0.2);
+    const leftEar = new THREE.ConeGeometry(0.08, 0.2, 4)
+      .rotateZ(Math.PI / 3)
+      .translate(-0.25, 0.1, 0);
+    const rightEar = new THREE.ConeGeometry(0.08, 0.2, 4)
+      .rotateZ(-Math.PI / 3)
+      .translate(0.25, 0.1, 0);
+    const hat = new THREE.ConeGeometry(0.25, 0.4, 8).translate(0, 0.35, 0);
+    const pom = new THREE.SphereGeometry(0.08, 8, 8).translate(0, 0.55, 0);
 
-    // Pointy ears
-    const earMaterial = new THREE.MeshStandardMaterial({ color: 0xffcc99 });
-    const earGeometry = new THREE.ConeGeometry(0.08, 0.2, 4);
-
-    const leftEar = new THREE.Mesh(earGeometry, earMaterial);
-    leftEar.position.set(-0.25, 0.1, 0);
-    leftEar.rotation.z = Math.PI / 3;
-
-    const rightEar = new THREE.Mesh(earGeometry, earMaterial);
-    rightEar.position.set(0.25, 0.1, 0);
-    rightEar.rotation.z = -Math.PI / 3;
-
-    // Pointy hat
-    const hatMaterial = new THREE.MeshStandardMaterial({ color: 0xff0000 });
-    const hatGeometry = new THREE.ConeGeometry(0.25, 0.4, 8);
-    const hat = new THREE.Mesh(hatGeometry, hatMaterial);
-    hat.position.set(0, 0.35, 0);
-
-    // White pom-pom
-    const pomMaterial = new THREE.MeshStandardMaterial({ color: 0xffffff });
-    const pomGeometry = new THREE.SphereGeometry(0.08, 8, 8);
-    const pom = new THREE.Mesh(pomGeometry, pomMaterial);
-    pom.position.set(0, 0.55, 0);
-
-    headMesh.add(leftEye, rightEye, leftEar, rightEar, hat, pom);
+    this.addColoredParts(
+      headMesh,
+      [
+        { geometry: leftEar, color: 0xffcc99 },
+        { geometry: rightEar, color: 0xffcc99 },
+        { geometry: hat, color: 0xff0000 },
+        { geometry: pom, color: 0xffffff },
+      ],
+      new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true })
+    );
   }
 
   private createNutcrackerFace(headMesh: THREE.Mesh): void {
-    // Large eyes
-    const eyeMaterial = new THREE.MeshBasicMaterial({ color: 0x000000 });
-    const eyeGeometry = new THREE.SphereGeometry(0.06, 8, 8);
+    const leftEye = new THREE.SphereGeometry(0.06, 8, 8).translate(-0.1, 0.08, 0.2);
+    const rightEye = new THREE.SphereGeometry(0.06, 8, 8).translate(0.1, 0.08, 0.2);
+    const mouth = new THREE.BoxGeometry(0.12, 0.08, 0.02).translate(0, -0.1, 0.2);
+    this.addColoredParts(
+      headMesh,
+      [
+        { geometry: leftEye, color: 0x000000 },
+        { geometry: rightEye, color: 0x000000 },
+        { geometry: mouth, color: 0x000000 },
+      ],
+      new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true })
+    );
 
-    const leftEye = new THREE.Mesh(eyeGeometry, eyeMaterial);
-    leftEye.position.set(-0.1, 0.08, 0.2);
-    const rightEye = new THREE.Mesh(eyeGeometry, eyeMaterial);
-    rightEye.position.set(0.1, 0.08, 0.2);
+    const leftCheek = new THREE.CircleGeometry(0.06, 8).translate(-0.15, -0.02, 0.21);
+    const rightCheek = new THREE.CircleGeometry(0.06, 8).translate(0.15, -0.02, 0.21);
+    const hat = new THREE.CylinderGeometry(0.22, 0.25, 0.35, 12).translate(0, 0.35, 0);
+    const band = new THREE.CylinderGeometry(0.26, 0.26, 0.06, 12).translate(0, 0.22, 0);
 
-    // Red circles on cheeks
-    const cheekMaterial = new THREE.MeshStandardMaterial({ color: 0xff0000 });
-    const cheekGeometry = new THREE.CircleGeometry(0.06, 8);
-
-    const leftCheek = new THREE.Mesh(cheekGeometry, cheekMaterial);
-    leftCheek.position.set(-0.15, -0.02, 0.21);
-    const rightCheek = new THREE.Mesh(cheekGeometry, cheekMaterial);
-    rightCheek.position.set(0.15, -0.02, 0.21);
-
-    // Mouth (rectangular, open)
-    const mouthMaterial = new THREE.MeshBasicMaterial({ color: 0x000000 });
-    const mouthGeometry = new THREE.BoxGeometry(0.12, 0.08, 0.02);
-    const mouth = new THREE.Mesh(mouthGeometry, mouthMaterial);
-    mouth.position.set(0, -0.1, 0.2);
-
-    // Tall black hat
-    const hatMaterial = new THREE.MeshStandardMaterial({ color: 0x000000 });
-    const hatGeometry = new THREE.CylinderGeometry(0.22, 0.25, 0.35, 12);
-    const hat = new THREE.Mesh(hatGeometry, hatMaterial);
-    hat.position.set(0, 0.35, 0);
-
-    // Gold band on hat
-    const bandMaterial = new THREE.MeshStandardMaterial({ color: 0xffd700 });
-    const bandGeometry = new THREE.CylinderGeometry(0.26, 0.26, 0.06, 12);
-    const band = new THREE.Mesh(bandGeometry, bandMaterial);
-    band.position.set(0, 0.22, 0);
-
-    headMesh.add(leftEye, rightEye, leftCheek, rightCheek, mouth, hat, band);
+    this.addColoredParts(
+      headMesh,
+      [
+        { geometry: leftCheek, color: 0xff0000 },
+        { geometry: rightCheek, color: 0xff0000 },
+        { geometry: hat, color: 0x000000 },
+        { geometry: band, color: 0xffd700 },
+      ],
+      new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true })
+    );
   }
 
   public update(deltaTime: number): void {

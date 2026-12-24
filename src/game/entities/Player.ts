@@ -42,6 +42,7 @@ export class Player extends Entity implements IDamageable {
 
   // Collidables for movement
   private collidables: THREE.Object3D[] = [];
+  private obstacleBounds: THREE.Box3[] = [];
 
   // Physics constants
   private readonly GRAVITY: number = GAME_CONFIG.PHYSICS.GRAVITY;
@@ -76,6 +77,12 @@ export class Player extends Entity implements IDamageable {
   public setCollidables(collidables: THREE.Object3D[]): void {
     this.collidables = collidables;
     this.weapon.setCollidables(collidables);
+    this.obstacleBounds = [];
+    for (const obj of collidables) {
+      if (obj.userData?.type === 'obstacle') {
+        this.obstacleBounds.push(new THREE.Box3().setFromObject(obj));
+      }
+    }
   }
 
   public update(deltaTime: number): void {
@@ -226,11 +233,7 @@ export class Player extends Entity implements IDamageable {
     const playerZ = this.camera.position.z;
     const radius = GAME_CONFIG.PLAYER.RADIUS;
 
-    for (const obj of this.collidables) {
-      if (obj.userData?.type !== 'obstacle') continue;
-
-      // Get obstacle bounds
-      const box = new THREE.Box3().setFromObject(obj);
+    for (const box of this.obstacleBounds) {
       const topY = box.max.y;
 
       // Check if player is within horizontal bounds of obstacle (with some tolerance)

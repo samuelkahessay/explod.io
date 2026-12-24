@@ -238,7 +238,18 @@ export class Game {
 
     // Setup game loop
     this.gameLoop.addUpdateCallback(this.update.bind(this));
+    // Three.js recompiles lit materials when the light count changes. Reserve
+    // slots for a typical volley so firing doesn't stall the first fight.
+    const spareLights = Array.from({ length: 4 }, () => new THREE.PointLight(0, 0, 1));
+    this.sceneManager.scene.add(...spareLights);
     this.gameLoop.setRenderCallback(() => {
+      const effectLights =
+        this.aiSystem.getEnemyProjectiles().length +
+        this.projectilePool.getActiveCount() +
+        2 * this.explosionPool.getActiveCount();
+      for (let i = 0; i < spareLights.length; i++) {
+        spareLights[i].visible = i >= effectLights;
+      }
       this.sceneManager.render();
     });
 

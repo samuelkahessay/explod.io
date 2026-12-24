@@ -16,11 +16,9 @@ export class SnowSystem {
 
   private readonly MAX_PARTICLES = 500;
   private readonly SPAWN_AREA = 60; // Width/depth of spawn area
+  private readonly SPAWN_AREA_SQ = this.SPAWN_AREA ** 2;
   private readonly SPAWN_HEIGHT = 30; // Height at which snow spawns
   private readonly GROUND_LEVEL = 0;
-
-  // Reusable vectors for performance
-  private tempVec = new THREE.Vector3();
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -89,7 +87,6 @@ export class SnowSystem {
 
   public update(deltaTime: number, playerPosition: THREE.Vector3): void {
     const positions = this.geometry.attributes.position.array as Float32Array;
-    const sizes = this.geometry.attributes.size.array as Float32Array;
 
     for (let i = 0; i < this.snowflakes.length; i++) {
       const flake = this.snowflakes[i];
@@ -107,11 +104,11 @@ export class SnowSystem {
       flake.position.z += (flake.velocity.z + wobbleZ) * deltaTime;
 
       // Respawn if below ground or too far from player
-      const distFromPlayer = this.tempVec
-        .set(flake.position.x - playerPosition.x, 0, flake.position.z - playerPosition.z)
-        .length();
+      const dx = flake.position.x - playerPosition.x;
+      const dz = flake.position.z - playerPosition.z;
+      const distSqFromPlayer = dx * dx + dz * dz;
 
-      if (flake.position.y < this.GROUND_LEVEL || distFromPlayer > this.SPAWN_AREA) {
+      if (flake.position.y < this.GROUND_LEVEL || distSqFromPlayer > this.SPAWN_AREA_SQ) {
         // Respawn above and around player
         flake.position.set(
           playerPosition.x + (Math.random() - 0.5) * this.SPAWN_AREA,
@@ -128,11 +125,9 @@ export class SnowSystem {
       positions[i * 3] = flake.position.x;
       positions[i * 3 + 1] = flake.position.y;
       positions[i * 3 + 2] = flake.position.z;
-      sizes[i] = flake.size;
     }
 
     this.geometry.attributes.position.needsUpdate = true;
-    this.geometry.attributes.size.needsUpdate = true;
   }
 
   private updateBuffers(): void {

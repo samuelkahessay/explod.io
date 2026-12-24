@@ -61,8 +61,10 @@ export class BloodSystem {
       depthWrite: false,
     });
 
+    this.particleGeometry.setDrawRange(0, 0);
     this.particleMesh = new THREE.Points(this.particleGeometry, this.particleMaterial);
     this.particleMesh.frustumCulled = false;
+    this.particleMesh.visible = false;
     this.scene.add(this.particleMesh);
 
     // Shared decal geometry
@@ -159,59 +161,57 @@ export class BloodSystem {
 
   public update(deltaTime: number): void {
     // Update particles
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const particle = this.particles[i];
+    if (this.particles.length > 0) {
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const particle = this.particles[i];
 
-      // Apply gravity
-      particle.velocity.y -= this.GRAVITY * deltaTime;
+        // Apply gravity
+        particle.velocity.y -= this.GRAVITY * deltaTime;
 
-      // Update position
-      particle.position.add(particle.velocity.clone().multiplyScalar(deltaTime));
+        // Update position
+        particle.position.addScaledVector(particle.velocity, deltaTime);
 
-      // Ground collision - create splat
-      if (particle.position.y < 0.02 && particle.velocity.y < 0) {
-        // Chance to create a small splat
-        if (Math.random() < 0.3) {
-          this.emitSplat(particle.position.clone());
+        // Ground collision - create splat
+        if (particle.position.y < 0.02 && particle.velocity.y < 0) {
+          // Chance to create a small splat
+          if (Math.random() < 0.3) {
+            this.emitSplat(particle.position.clone());
+          }
+          // Remove particle
+          this.particles.splice(i, 1);
+          continue;
         }
-        // Remove particle
-        this.particles.splice(i, 1);
-        continue;
+
+        // Update life
+        particle.life -= deltaTime;
+
+        if (particle.life <= 0) {
+          this.particles.splice(i, 1);
+        }
       }
 
-      // Update life
-      particle.life -= deltaTime;
-
-      if (particle.life <= 0) {
-        this.particles.splice(i, 1);
-      }
-    }
-
-    // Update particle geometry
-    for (let i = 0; i < this.maxParticles; i++) {
-      if (i < this.particles.length) {
+      const activeCount = this.particles.length;
+      const positions = this.positionAttribute.array as Float32Array;
+      const sizes = this.sizeAttribute.array as Float32Array;
+      for (let i = 0; i < activeCount; i++) {
         const particle = this.particles[i];
         const i3 = i * 3;
-
-        this.positionAttribute.array[i3] = particle.position.x;
-        this.positionAttribute.array[i3 + 1] = particle.position.y;
-        this.positionAttribute.array[i3 + 2] = particle.position.z;
-
-        // Fade size with life
-        const lifeRatio = particle.life / particle.maxLife;
-        (this.sizeAttribute.array as Float32Array)[i] = particle.size * lifeRatio;
-      } else {
-        // Hide unused particles
-        const i3 = i * 3;
-        this.positionAttribute.array[i3] = 0;
-        this.positionAttribute.array[i3 + 1] = -1000;
-        this.positionAttribute.array[i3 + 2] = 0;
-        (this.sizeAttribute.array as Float32Array)[i] = 0;
+        positions[i3] = particle.position.x;
+        positions[i3 + 1] = particle.position.y;
+        positions[i3 + 2] = particle.position.z;
+        sizes[i] = particle.size * (particle.life / particle.maxLife);
       }
-    }
 
-    this.positionAttribute.needsUpdate = true;
-    this.sizeAttribute.needsUpdate = true;
+      this.particleGeometry.setDrawRange(0, activeCount);
+      this.particleMesh.visible = activeCount > 0;
+      if (activeCount > 0) {
+        this.positionAttribute.needsUpdate = true;
+        this.sizeAttribute.needsUpdate = true;
+      }
+    } else if (this.particleMesh.visible) {
+      this.particleMesh.visible = false;
+      this.particleGeometry.setDrawRange(0, 0);
+    }
 
     // Update decals (fade over time)
     for (let i = this.decals.length - 1; i >= 0; i--) {

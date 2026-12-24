@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { FusedBloomPass } from './FusedBloomPass';
 import { ThemeType } from '@/config/themeConfig';
 
 // Layer constants for rendering order
@@ -15,7 +15,7 @@ export class SceneManager {
 
   // Post-processing
   private composer: EffectComposer;
-  private bloomPass: UnrealBloomPass;
+  private bloomPass: FusedBloomPass;
   private usePostProcessing: boolean = true;
 
   // Quality controls
@@ -87,7 +87,7 @@ export class SceneManager {
 
     // Setup post-processing
     this.composer = new EffectComposer(this.renderer);
-    this.bloomPass = new UnrealBloomPass(
+    this.bloomPass = new FusedBloomPass(
       new THREE.Vector2(container.clientWidth, container.clientHeight),
       this.baseBloomStrength, // strength
       0.4, // radius
@@ -111,7 +111,8 @@ export class SceneManager {
 
   private onResize = (): void => {
     // Respect pixel ratio cap (also used by performance tuning shortcuts)
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.pixelRatioCap));
+    const pixelRatio = Math.min(window.devicePixelRatio, this.pixelRatioCap);
+    this.renderer.setPixelRatio(pixelRatio);
 
     const width = this.container.clientWidth;
     const height = this.container.clientHeight;
@@ -120,8 +121,8 @@ export class SceneManager {
     this.camera.updateProjectionMatrix();
 
     this.renderer.setSize(width, height);
+    this.composer.setPixelRatio(pixelRatio);
     this.composer.setSize(width, height);
-    this.bloomPass.setSize(width, height);
   };
 
   public render(): void {
@@ -259,6 +260,7 @@ export class SceneManager {
 
   public dispose(): void {
     window.removeEventListener('resize', this.onResize);
+    this.bloomPass.dispose();
     this.composer.dispose();
     this.renderer.dispose();
     this.container.removeChild(this.renderer.domElement);
