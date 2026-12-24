@@ -904,6 +904,7 @@ export class Game {
   }
 
   private gameOver(): void {
+    this.state.playerHealth = this.player.health;
     this.stop();
     this.player.unlock();
   }

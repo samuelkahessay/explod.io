@@ -8,6 +8,9 @@ import { GAME_CONFIG } from '@/config/gameConfig';
 import { ThemeType } from '@/config/themeConfig';
 import { CollisionUtils } from '../utils/CollisionUtils';
 
+// Spawn clear of the tree in the center of the Christmas arena.
+const SPAWN_POSITION = new THREE.Vector3(6, GAME_CONFIG.PLAYER.HEIGHT, -8);
+
 export class Player extends Entity implements IDamageable {
   // Health
   public health: number = GAME_CONFIG.PLAYER.HEALTH;
@@ -51,9 +54,9 @@ export class Player extends Entity implements IDamageable {
     domElement: HTMLElement,
     theme: ThemeType = 'DEFAULT'
   ) {
-    // Spawn position offset to avoid center Christmas tree
-    super(scene, new THREE.Vector3(6, GAME_CONFIG.PLAYER.HEIGHT, -8));
+    super(scene, SPAWN_POSITION);
     this.camera = camera;
+    this.camera.position.copy(this.position);
     this.controls = new PointerLockControls(camera, domElement);
     this.mesh = this.createMesh();
     this.weapon = new RocketLauncher(scene, camera);
@@ -248,8 +251,8 @@ export class Player extends Entity implements IDamageable {
 
   public reset(): void {
     this.health = this.maxHealth;
-    // Spawn position offset to avoid center Christmas tree
-    this.camera.position.set(6, this.PLAYER_HEIGHT, -8);
+    this.position.copy(SPAWN_POSITION);
+    this.camera.position.copy(this.position);
     this.velocity.set(0, 0, 0);
     this.canJump = true;
   }

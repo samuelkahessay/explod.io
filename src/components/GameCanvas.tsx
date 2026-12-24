@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef, useEffect, useState, useCallback } from 'react';
+import Link from 'next/link';
 import { Game, type PerfStats } from '../game/core/Game';
 import { GameState } from '../game/types/GameTypes';
 import { GAME_CONFIG } from '@/config/gameConfig';
@@ -33,6 +34,10 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
   const [showGameOver, setShowGameOver] = useState(false);
   const [theme, setTheme] = useState<ThemeType | null>(null);
   const [perfStats, setPerfStats] = useState<PerfStats | null>(null);
+  const [initFailed, setInitFailed] = useState(false);
+  const [pointerLockFailed, setPointerLockFailed] = useState(false);
+
+  const handleLockError = useCallback(() => setPointerLockFailed(true), []);
 
   // Load theme on mount - must complete before game initializes
   useEffect(() => {
@@ -51,12 +56,18 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
 
   // Initialize game - wait for theme to load from localStorage
   useEffect(() => {
-    if (!containerRef.current || theme === null) return;
+    const container = containerRef.current;
+    if (!container || theme === null) return;
 
-    // Create game instance with theme
-    const game = new Game(containerRef.current, theme);
+    let game: Game;
+    try {
+      game = new Game(container, theme);
+    } catch (error) {
+      console.error('Could not initialize Explod.io', error);
+      const failure = window.setTimeout(() => setInitFailed(true), 0);
+      return () => window.clearTimeout(failure);
+    }
     gameRef.current = game;
-    setPerfStats(game.getPerfStats());
 
     // Subscribe to state updates
     game.onStateUpdate = (newState: GameState) => {
@@ -74,11 +85,21 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
 
     // Handle pointer lock changes
     const handleLockChange = () => {
-      const locked = document.pointerLockElement === containerRef.current;
+      const locked = document.pointerLockElement === container;
       setIsLocked(locked);
+      if (!locked) return;
+
+      setPointerLockFailed(false);
+      if (showGameOverRef.current) {
+        game.restart();
+        showGameOverRef.current = false;
+        setShowGameOver(false);
+      }
+      if (!game.getState().isRunning) game.start();
     };
 
     document.addEventListener('pointerlockchange', handleLockChange);
+    document.addEventListener('pointerlockerror', handleLockError);
 
     // Initialize
     game.init();
@@ -92,44 +113,39 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
     // Cleanup
     return () => {
       document.removeEventListener('pointerlockchange', handleLockChange);
+      document.removeEventListener('pointerlockerror', handleLockError);
       window.clearInterval(perfInterval);
+      gameRef.current = null;
+      game.onStateUpdate = null;
       game.dispose();
     };
-  }, [onGameOver, theme]);
+  }, [handleLockError, onGameOver, theme]);
 
-  // Handle click to start/lock
+  // Start, resume, and restart only after the browser grants pointer lock.
   const handleClick = useCallback(() => {
-    if (!gameRef.current) return;
+    const container = containerRef.current;
+    if (!gameRef.current || !container || document.pointerLockElement === container) return;
 
-    if (showGameOver) {
-      // Restart game
-      gameRef.current.restart();
-      setShowGameOver(false);
-      showGameOverRef.current = false;
-      containerRef.current?.requestPointerLock();
-      gameRef.current.start();
-    } else if (!isLocked) {
-      // Start or resume
-      containerRef.current?.requestPointerLock();
-      if (!gameRef.current.getState().isRunning) {
-        gameRef.current.start();
-      }
-      // If already running (paused), just re-acquiring pointer lock is enough
+    setPointerLockFailed(false);
+    if (!container.requestPointerLock) {
+      handleLockError();
+      return;
     }
-  }, [isLocked, showGameOver]);
+    try {
+      container.requestPointerLock()?.catch(handleLockError);
+    } catch {
+      handleLockError();
+    }
+  }, [handleLockError]);
 
-  // Handle escape to pause
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && gameRef.current && !showGameOver) {
-        // Pointer lock will be released automatically
-        // We could toggle pause here if we wanted
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [showGameOver]);
+  if (initFailed) {
+    return (
+      <div className="flex h-screen flex-col items-center justify-center gap-4 bg-black p-6 text-center text-white">
+        <p role="alert" className="text-xl">The game could not start. Use a desktop browser with WebGL 2 enabled.</p>
+        <Link href="/" className="underline">Back to home</Link>
+      </div>
+    );
+  }
 
   // Show loading while theme loads
   if (theme === null) {
@@ -170,7 +186,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
       )}
 
       {/* Start Screen */}
-      {!isLocked && !showGameOver && (
+      {!isLocked && !showGameOver && !gameState.isRunning && (
         <div className="absolute inset-0 flex items-center justify-center bg-black/70">
           <div className="text-center">
             <h1 className="text-6xl font-bold text-white mb-4">
@@ -230,15 +246,20 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
 
       {/* Paused Screen */}
       {!isLocked && !showGameOver && gameState.isRunning && (
-        <div
-          className="absolute inset-0 flex items-center justify-center bg-black/50 cursor-pointer"
-          onClick={handleClick}
-        >
+        <div className="absolute inset-0 flex items-center justify-center bg-black/50">
           <div className="text-center text-white">
             <h2 className="text-4xl font-bold mb-4">PAUSED</h2>
-            <p className="text-xl">Click to resume</p>
+            <button onClick={handleClick} className="rounded bg-white/20 px-6 py-3 text-xl hover:bg-white/30">
+              Resume
+            </button>
           </div>
         </div>
+      )}
+
+      {pointerLockFailed && (
+        <p role="alert" className="pointer-events-none absolute inset-x-0 bottom-6 px-4 text-center text-white">
+          Could not capture mouse control. Click the game button to try again in a desktop browser.
+        </p>
       )}
     </div>
   );
