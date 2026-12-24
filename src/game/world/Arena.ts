@@ -366,64 +366,63 @@ export class Arena {
       { x: -14, z: -14, rotY: -Math.PI / 4 },
     ];
 
-    positions.forEach((pos) => {
-      this.createCandyCane(pos.x, pos.z, pos.rotY);
-    });
-  }
+    const stripeCount = 8;
+    const stripeHeight = 0.3;
+    const hookSegments = 6;
+    const hookRadius = 0.4;
 
-  private createCandyCane(x: number, z: number, rotY: number): void {
-    const candyCaneGroup = new THREE.Group();
-
-    const redMaterial = new THREE.MeshStandardMaterial({
-      color: 0xcc0000,
-      roughness: 0.4,
-      metalness: 0.1,
-    });
-
-    const whiteMaterial = new THREE.MeshStandardMaterial({
+    // White base so per-instance color alone sets red or white
+    const material = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       roughness: 0.4,
       metalness: 0.1,
     });
+    const red = new THREE.Color(0xcc0000);
+    const white = new THREE.Color(0xffffff);
 
-    // Straight part (alternating stripes)
-    const stripeCount = 8;
-    const stripeHeight = 0.3;
-    for (let i = 0; i < stripeCount; i++) {
-      const stripeGeometry = new THREE.CylinderGeometry(0.12, 0.12, stripeHeight, 8);
-      const stripe = new THREE.Mesh(
-        stripeGeometry,
-        i % 2 === 0 ? redMaterial : whiteMaterial
-      );
-      stripe.position.y = i * stripeHeight + stripeHeight / 2;
-      stripe.castShadow = true;
-      stripe.receiveShadow = true;
-      candyCaneGroup.add(stripe);
+    const stripes = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.12, 0.12, stripeHeight, 8),
+      material,
+      positions.length * stripeCount
+    );
+    const hooks = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.12, 8, 8),
+      material,
+      positions.length * hookSegments
+    );
+
+    const cane = new THREE.Matrix4();
+    const part = new THREE.Matrix4();
+    positions.forEach((pos, c) => {
+      cane.makeRotationY(pos.rotY).setPosition(pos.x, 0, pos.z);
+
+      // Straight part (alternating stripes)
+      for (let i = 0; i < stripeCount; i++) {
+        const index = c * stripeCount + i;
+        part.makeTranslation(0, i * stripeHeight + stripeHeight / 2, 0);
+        stripes.setMatrixAt(index, part.premultiply(cane));
+        stripes.setColorAt(index, i % 2 === 0 ? red : white);
+      }
+
+      // Curved hook at the top (torus segment)
+      for (let i = 0; i < hookSegments; i++) {
+        const index = c * hookSegments + i;
+        const angle = (i / hookSegments) * Math.PI;
+        part.makeTranslation(
+          Math.sin(angle) * hookRadius,
+          stripeCount * stripeHeight + Math.cos(angle) * hookRadius,
+          0
+        );
+        hooks.setMatrixAt(index, part.premultiply(cane));
+        hooks.setColorAt(index, i % 2 === 0 ? red : white);
+      }
+    });
+
+    for (const mesh of [stripes, hooks]) {
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      this.scene.add(mesh);
     }
-
-    // Curved hook at the top (torus segment)
-    const hookSegments = 6;
-    const hookRadius = 0.4;
-    for (let i = 0; i < hookSegments; i++) {
-      const angle = (i / hookSegments) * Math.PI;
-      const hookGeometry = new THREE.SphereGeometry(0.12, 8, 8);
-      const hook = new THREE.Mesh(
-        hookGeometry,
-        i % 2 === 0 ? redMaterial : whiteMaterial
-      );
-      hook.position.set(
-        Math.sin(angle) * hookRadius,
-        stripeCount * stripeHeight + Math.cos(angle) * hookRadius,
-        0
-      );
-      hook.castShadow = true;
-      hook.receiveShadow = true;
-      candyCaneGroup.add(hook);
-    }
-
-    candyCaneGroup.rotation.y = rotY;
-    candyCaneGroup.position.set(x, 0, z);
-    this.scene.add(candyCaneGroup);
   }
 
   private createStringLights(): void {

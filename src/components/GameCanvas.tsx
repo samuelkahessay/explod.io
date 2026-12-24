@@ -87,7 +87,11 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
     const handleLockChange = () => {
       const locked = document.pointerLockElement === container;
       setIsLocked(locked);
-      if (!locked) return;
+      const state = game.getState();
+      if (!locked) {
+        if (state.isRunning && !state.isPaused) game.togglePause();
+        return;
+      }
 
       setPointerLockFailed(false);
       if (showGameOverRef.current) {
@@ -95,7 +99,8 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
         showGameOverRef.current = false;
         setShowGameOver(false);
       }
-      if (!game.getState().isRunning) game.start();
+      if (state.isPaused) game.togglePause();
+      else if (!state.isRunning) game.start();
     };
 
     document.addEventListener('pointerlockchange', handleLockChange);
@@ -105,21 +110,22 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
     game.init();
     setPerfStats(game.getPerfStats());
 
-    // Poll perf stats at a low rate to avoid rerendering every frame
-    const perfInterval = window.setInterval(() => {
-      setPerfStats(game.getPerfStats());
-    }, 250);
-
     // Cleanup
     return () => {
       document.removeEventListener('pointerlockchange', handleLockChange);
       document.removeEventListener('pointerlockerror', handleLockError);
-      window.clearInterval(perfInterval);
       gameRef.current = null;
       game.onStateUpdate = null;
       game.dispose();
     };
   }, [handleLockError, onGameOver, theme]);
+
+  useEffect(() => {
+    const game = gameRef.current;
+    if (!game || !isLocked) return;
+    const interval = window.setInterval(() => setPerfStats(game.getPerfStats()), 250);
+    return () => window.clearInterval(interval);
+  }, [isLocked]);
 
   // Start, resume, and restart only after the browser grants pointer lock.
   const handleClick = useCallback(() => {

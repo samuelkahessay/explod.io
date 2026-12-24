@@ -75,6 +75,8 @@ export class SceneManager {
     });
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.pixelRatioCap));
+    // Count the whole frame across shadow, world, bloom, and weapon passes.
+    this.renderer.info.autoReset = false;
     this.renderer.shadowMap.enabled = true;
     this.shadowsEnabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -134,68 +136,34 @@ export class SceneManager {
       this.bloomPass.strength = this.currentBloomStrength;
     }
 
+    this.renderer.info.reset();
+    this.camera.layers.set(LAYER_DEFAULT);
     if (this.usePostProcessing) {
-      // Two-pass rendering: world first, then weapon on top
-      // Pass 1: Render world (layer 0 only) with post-processing
-      this.camera.layers.set(LAYER_DEFAULT);
       this.composer.render();
-
-      // Pass 2: Render weapon layer on top (clear depth only, preserve color)
-      this.camera.layers.set(LAYER_WEAPON);
-
-      // Explicitly disable all auto-clearing to preserve pass 1
-      const prevAutoClear = this.renderer.autoClear;
-      const prevAutoClearColor = this.renderer.autoClearColor;
-      const prevAutoClearDepth = this.renderer.autoClearDepth;
-      const prevAutoClearStencil = this.renderer.autoClearStencil;
-
-      this.renderer.autoClear = false;
-      this.renderer.autoClearColor = false;
-      this.renderer.autoClearDepth = false;
-      this.renderer.autoClearStencil = false;
-
-      this.renderer.clearDepth();
-      this.renderer.render(this.scene, this.camera);
-
-      // Restore previous settings
-      this.renderer.autoClear = prevAutoClear;
-      this.renderer.autoClearColor = prevAutoClearColor;
-      this.renderer.autoClearDepth = prevAutoClearDepth;
-      this.renderer.autoClearStencil = prevAutoClearStencil;
-
-      // Reset camera to see all layers
-      this.camera.layers.enableAll();
     } else {
-      // Two-pass rendering without post-processing
-      // Pass 1: Render world (layer 0 only)
-      this.camera.layers.set(LAYER_DEFAULT);
       this.renderer.render(this.scene, this.camera);
+    }
 
-      // Pass 2: Render weapon layer on top (clear depth only)
-      this.camera.layers.set(LAYER_WEAPON);
-
-      // Explicitly disable all auto-clearing to preserve pass 1
-      const prevAutoClear = this.renderer.autoClear;
-      const prevAutoClearColor = this.renderer.autoClearColor;
-      const prevAutoClearDepth = this.renderer.autoClearDepth;
-      const prevAutoClearStencil = this.renderer.autoClearStencil;
-
-      this.renderer.autoClear = false;
-      this.renderer.autoClearColor = false;
-      this.renderer.autoClearDepth = false;
-      this.renderer.autoClearStencil = false;
-
-      this.renderer.clearDepth(); // Only clear depth so weapon renders on top
-      this.renderer.render(this.scene, this.camera);
-
-      // Restore previous settings
-      this.renderer.autoClear = prevAutoClear;
-      this.renderer.autoClearColor = prevAutoClearColor;
-      this.renderer.autoClearDepth = prevAutoClearDepth;
-      this.renderer.autoClearStencil = prevAutoClearStencil;
-
-      // Reset camera to see all layers
-      this.camera.layers.enableAll();
+    // The weapon casts no shadows. Keep the world shadow map for this pass.
+    const { renderer, camera } = this;
+    const { autoClear, autoClearColor, autoClearDepth, autoClearStencil } = renderer;
+    const shadowAutoUpdate = renderer.shadowMap.autoUpdate;
+    camera.layers.set(LAYER_WEAPON);
+    renderer.shadowMap.autoUpdate = false;
+    renderer.autoClear = false;
+    renderer.autoClearColor = false;
+    renderer.autoClearDepth = false;
+    renderer.autoClearStencil = false;
+    try {
+      renderer.clearDepth();
+      renderer.render(this.scene, camera);
+    } finally {
+      renderer.shadowMap.autoUpdate = shadowAutoUpdate;
+      renderer.autoClear = autoClear;
+      renderer.autoClearColor = autoClearColor;
+      renderer.autoClearDepth = autoClearDepth;
+      renderer.autoClearStencil = autoClearStencil;
+      camera.layers.enableAll();
     }
   }
 

@@ -28,6 +28,7 @@ export class GameLoop {
     if (this.isRunning) return;
 
     this.isRunning = true;
+    this.frameCount = 0;
     this.lastTime = performance.now();
     this.lastFpsUpdate = this.lastTime;
     this.loop();

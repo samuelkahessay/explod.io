@@ -265,7 +265,13 @@ export class Game {
   }
 
   public togglePause(): void {
+    if (!this.state.isRunning) return;
     this.state.isPaused = !this.state.isPaused;
+    if (this.state.isPaused) {
+      this.gameLoop.stop();
+    } else {
+      this.gameLoop.start();
+    }
     this.updateState();
   }
 
