@@ -20,6 +20,7 @@ const start = new THREE.Vector3(-15, EYE, -8); // 20 m of open floor along +z
  */
 function flight(player: Player, behind: number, step: number, input = idle, blastHeight = 0) {
   player.camera.position.copy(start);
+  player.camera.rotation.set(0, 0, 0); // along -z, away from where the blast throws them
   player.position.copy(start);
   const blast = new THREE.Vector3(start.x, blastHeight, start.z - behind);
   DamageSystem.calculateBlastDamageWithLimbs(blast, BLAST_RADIUS, PROJECTILE_DAMAGE, [], player, []);

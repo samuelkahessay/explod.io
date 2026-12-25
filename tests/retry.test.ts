@@ -52,3 +52,19 @@ test('a retry starts like the first round', () => {
   assert.deepEqual(firstFrame(), first);
   game.dispose();
 });
+
+for (const theme of ['DEFAULT', 'CHRISTMAS'] as const) {
+  test(`a shot fired right at the start does not hurt the player, ${theme}`, () => {
+    const page = openPage();
+    const { game, player } = page.newGame(theme);
+    const start = player.position.clone();
+    page.lock();
+    game.start();
+    page.send('mousedown', { button: 0 });
+    page.advance(0.4); // no enemy has fired yet
+    assert.equal(player.weapon.canFire(), false, 'fired');
+    assert.equal(player.health, player.maxHealth);
+    assert.deepEqual(player.position, start);
+    game.dispose();
+  });
+}

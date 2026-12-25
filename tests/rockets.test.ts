@@ -54,6 +54,7 @@ test('a rocket hits an enemy who stands closer than the end of the barrel', () =
     page.lock();
     game.start();
     player.camera.position.set(6, player.position.y, 10); // open floor
+    player.camera.rotation.set(0, 0, 0); // along -z
     page.send('mousemove', { movementX: 0, movementY: 100 }); // from the eyes to the chest
     const [enemy] = enemies;
     enemy.position.set(6, 0, 10 - distance);

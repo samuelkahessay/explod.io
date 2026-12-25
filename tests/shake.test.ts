@@ -14,6 +14,7 @@ test('an explosion shakes the picture, not the player, and leaves nothing behind
   page.lock();
   game.start();
   page.send('mousedown', { button: 2 }); // aiming keeps time at full speed
+  camera.rotation.set(0, 0, 0); // along -z
   page.send('mousemove', { movementX: -400, movementY: 100 });
   page.advance(0.1);
   const before = { position: position.clone(), view: camera.quaternion.toArray() };
