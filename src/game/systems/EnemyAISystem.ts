@@ -125,12 +125,9 @@ export class EnemyAISystem {
       return cached.visible;
     }
 
-    // Cache miss or stale - perform raycast
-    const visible = CollisionUtils.hasLineOfSight(
-      from.clone().setY(1),
-      to.clone().setY(1),
-      this.obstacles
-    );
+    // Cache miss or stale - look at the player's eye, wherever it is. A fixed
+    // height would end inside the cover a player stands on.
+    const visible = CollisionUtils.hasLineOfSight(from.clone().setY(1), to, this.obstacles);
 
     // Update cache
     this.visibilityCache.set(enemyId, { visible, timestamp: this.currentTime });
