@@ -1011,6 +1011,7 @@ export class Game {
       adsProgress: 0,
     };
     this.stateEmitTimer = 0;
+    this.spawnTimer = 0;
 
     // Spawn initial enemies
     for (let i = 0; i < 3; i++) {
