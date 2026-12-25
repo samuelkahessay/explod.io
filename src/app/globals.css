@@ -6,6 +6,9 @@
   --foreground: #ededed;
 }
 
+/* A phone on its side, below which the menus need smaller text to fit */
+@custom-variant short (@media (max-height: 480px));
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

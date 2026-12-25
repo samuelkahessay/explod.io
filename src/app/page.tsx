@@ -31,15 +31,15 @@ export default function Home() {
         ? 'bg-gradient-to-b from-[#0a1628] to-[#1a0a0a]'
         : 'bg-gradient-to-b from-gray-900 to-black'
     }`}>
-      <div className="text-center px-4">
-        <h1 className="text-5xl sm:text-7xl font-bold text-white mb-4">
+      <div className="text-center px-4 max-sm:py-8 short:py-4">
+        <h1 className="text-5xl sm:text-7xl short:text-5xl font-bold text-white mb-4 short:mb-2">
           {isChristmas ? (
             <>SANTA&apos;S <span className="text-red-500">DEFENSE</span></>
           ) : (
             <>EXPLOSION <span className="text-red-500">FPS</span></>
           )}
         </h1>
-        <p className="text-xl text-gray-400 mb-8 max-w-md mx-auto">
+        <p className="text-xl text-gray-400 mb-8 short:mb-4 max-w-md mx-auto">
           {isChristmas ? (
             'Defend the North Pole! Launch festive ornament bombs at the naughty invaders!'
           ) : (

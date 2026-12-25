@@ -172,7 +172,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
   if (initFailed) {
     return (
       <div className="flex h-dvh flex-col items-center justify-center gap-4 bg-black p-6 text-center text-white">
-        <p role="alert" className="text-xl">The game could not start. Use a desktop browser with WebGL 2 enabled.</p>
+        <p role="alert" className="text-xl">The game could not start. It needs a browser with WebGL 2 turned on.</p>
         <Link href="/" className="underline">Back to home</Link>
       </div>
     );
@@ -233,12 +233,12 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
 
       {/* Start Screen */}
       {!isPlaying && !showGameOver && !gameState.isRunning && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/70">
-          <div className="text-center">
-            <h1 className="text-6xl font-bold text-white mb-4">
+        <div className="absolute inset-0 flex overflow-y-auto bg-black/70 p-safe">
+          <div className="m-auto px-4 text-center">
+            <h1 className="text-6xl max-sm:text-4xl short:text-4xl font-bold text-white mb-4 short:mb-1">
               {isChristmas ? "SANTA'S DEFENSE" : 'EXPLOSION FPS'}
             </h1>
-            <p className="text-2xl text-gray-300 mb-8">
+            <p className="text-2xl max-sm:text-xl short:text-xl text-gray-300 mb-8 short:mb-4">
               {isChristmas ? 'Defend the North Pole!' : 'Rocket Launcher Arena'}
             </p>
             <button
@@ -249,26 +249,34 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
                   : 'bg-red-600 hover:bg-red-700'
               }`}
             >
-              {isChristmas ? 'SAVE CHRISTMAS' : 'CLICK TO PLAY'}
+              {isChristmas ? 'SAVE CHRISTMAS' : isTouch ? 'TAP TO PLAY' : 'CLICK TO PLAY'}
             </button>
-            <div className="mt-8 text-gray-400">
-              <p className="mb-2">Controls:</p>
-              <p>WASD - Move | Mouse - Aim | Left Click - Fire</p>
-              <p>Right Click - Scope | Space - Jump | ESC - Pause</p>
-            </div>
+            {isTouch ? (
+              <div className="mt-8 short:mt-4 text-balance text-gray-300">
+                <p>Left thumb moves, right thumb looks.</p>
+                <p>Hold the red button to fire, and drag from it to aim.</p>
+                <p className="mt-4 hidden portrait:max-sm:block">Turn your phone sideways to see more.</p>
+              </div>
+            ) : (
+              <div className="mt-8 text-gray-400">
+                <p className="mb-2">Controls:</p>
+                <p>WASD - Move | Mouse - Aim | Left Click - Fire</p>
+                <p>Right Click - Scope | Space - Jump | ESC - Pause</p>
+              </div>
+            )}
           </div>
         </div>
       )}
 
       {/* Game Over Screen */}
       {showGameOver && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/80">
-          <div className="text-center">
-            <h1 className="text-6xl font-bold text-red-500 mb-4">
+        <div className="absolute inset-0 flex overflow-y-auto bg-black/80 p-safe">
+          <div className="m-auto px-4 text-center">
+            <h1 className="text-6xl max-sm:text-4xl short:text-4xl font-bold text-red-500 mb-4 short:mb-1">
               {isChristmas ? 'CHRISTMAS LOST' : 'GAME OVER'}
             </h1>
-            <div className="text-white mb-8">
-              <p className="text-3xl mb-2">Score: {gameState.score.toLocaleString()}</p>
+            <div className="text-white mb-8 short:mb-4">
+              <p className="text-3xl short:text-2xl mb-2 short:mb-0">Score: {gameState.score.toLocaleString()}</p>
               <p className="text-xl text-gray-400">
                 {isChristmas ? 'Invaders Defeated' : 'Enemies Killed'}: {gameState.enemiesKilled}
               </p>
