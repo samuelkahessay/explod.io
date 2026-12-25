@@ -8,7 +8,9 @@ test('a retry starts like the first round', () => {
   const firstFrame = () => {
     page.lock();
     game.start();
+    const barrel = [player.weapon.getMuzzlePosition!().toArray()];
     page.advance(1 / 60);
+    barrel.push(player.weapon.getMuzzlePosition!().toArray());
     const { enemies, timeScale, explosions } = game.getPerfStats();
     return {
       state: { ...game.getState(), timeElapsed: null },
@@ -19,6 +21,7 @@ test('a retry starts like the first round', () => {
       bloom: sceneManager.getBloomStrength(),
       shake: sceneManager.shakeOffset.toArray(),
       canFire: player.weapon.canFire(),
+      barrel,
       position: player.position.toArray(),
       view: player.camera.quaternion.toArray(),
     };
@@ -32,13 +35,15 @@ test('a retry starts like the first round', () => {
   page.advance(17);
   assert.equal(game.getPerfStats().enemies, 5);
 
-  // Fire at the own feet, let go of the mouse and die as time slows down
+  // Fire at the own feet, let go of the mouse and die on the run as time slows down
+  page.send('keydown', { code: 'KeyW' });
   page.send('mousemove', { movementX: 300, movementY: 700 });
   page.send('mousedown', { button: 0 });
   page.advance(0.1);
   page.send('mouseup', { button: 0 });
   page.send('mouseup', { button: 2 });
   page.advance(0.25);
+  page.send('keyup', { code: 'KeyW' });
   player.takeDamage(1e6);
   page.advance(1 / 60);
   assert.equal(game.getState().isRunning, false);
