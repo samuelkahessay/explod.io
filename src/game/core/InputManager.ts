@@ -12,6 +12,7 @@ export class InputManager {
   };
 
   private firePressed: boolean = false;
+  private jumpPressed: boolean = false;
   private aimPressed: boolean = false;
 
   // Mouse movement tracking for bullet time
@@ -28,7 +29,15 @@ export class InputManager {
     document.addEventListener('mouseup', this.onMouseUp);
     document.addEventListener('mousemove', this.onMouseMove);
     document.addEventListener('contextmenu', this.onContextMenu);
+    document.addEventListener('pointerlockchange', this.onPointerLockChange);
   }
+
+  // A tap that no frame has read yet must not go off after a pause or a retry
+  private onPointerLockChange = (): void => {
+    if (document.pointerLockElement) return;
+    this.inputState.fire = false;
+    this.inputState.jump = false;
+  };
 
   private onContextMenu = (event: MouseEvent): void => {
     event.preventDefault();
@@ -53,6 +62,9 @@ export class InputManager {
         this.inputState.right = true;
         break;
       case 'Space':
+        // Without pointer lock Space presses a menu button
+        if (!document.pointerLockElement) break;
+        this.jumpPressed = true;
         this.inputState.jump = true;
         break;
     }
@@ -77,12 +89,14 @@ export class InputManager {
         this.inputState.right = false;
         break;
       case 'Space':
-        this.inputState.jump = false;
+        this.jumpPressed = false;
         break;
     }
   };
 
   private onMouseDown = (event: MouseEvent): void => {
+    // Without pointer lock the click belongs to a menu, not to the game
+    if (!document.pointerLockElement) return;
     if (event.button === 0) {
       this.firePressed = true;
       this.inputState.fire = true;
@@ -95,7 +109,6 @@ export class InputManager {
   private onMouseUp = (event: MouseEvent): void => {
     if (event.button === 0) {
       this.firePressed = false;
-      this.inputState.fire = false;
     } else if (event.button === 2) {
       this.aimPressed = false;
       this.inputState.aim = false;
@@ -109,10 +122,13 @@ export class InputManager {
 
   public getInputState(): InputState {
     const state = { ...this.inputState };
-    // Reset fire after reading to prevent continuous firing
-    // But keep it true if still pressed
+    // Reset fire and jump after reading, but keep them true if still pressed.
+    // Clearing them on release would lose a tap shorter than one frame.
     if (!this.firePressed) {
       this.inputState.fire = false;
+    }
+    if (!this.jumpPressed) {
+      this.inputState.jump = false;
     }
     return state;
   }
@@ -150,5 +166,6 @@ export class InputManager {
     document.removeEventListener('mouseup', this.onMouseUp);
     document.removeEventListener('mousemove', this.onMouseMove);
     document.removeEventListener('contextmenu', this.onContextMenu);
+    document.removeEventListener('pointerlockchange', this.onPointerLockChange);
   }
 }
