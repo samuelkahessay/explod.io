@@ -32,7 +32,7 @@ export default function Home() {
         : 'bg-gradient-to-b from-gray-900 to-black'
     }`}>
       <div className="text-center px-4">
-        <h1 className="text-7xl font-bold text-white mb-4">
+        <h1 className="text-5xl sm:text-7xl font-bold text-white mb-4">
           {isChristmas ? (
             <>SANTA&apos;S <span className="text-red-500">DEFENSE</span></>
           ) : (
