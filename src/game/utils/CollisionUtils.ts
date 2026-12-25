@@ -4,7 +4,6 @@ import { CollisionResult } from '../types/GameTypes';
 export class CollisionUtils {
   private static raycaster = new THREE.Raycaster();
   private static directionScratch = new THREE.Vector3();
-  private static originScratch = new THREE.Vector3();
   private static wallNormalScratch = new THREE.Vector3();
 
   /**
@@ -41,7 +40,8 @@ export class CollisionUtils {
   }
 
   /**
-   * Check collision in multiple directions for player movement
+   * Check collision for one step of movement. Looks ahead at the height of
+   * `position`, slides along the first surface and stops at a second one.
    */
   static checkMovementCollision(
     position: THREE.Vector3,
@@ -53,32 +53,23 @@ export class CollisionUtils {
       return { canMove: true, adjustedDirection: moveDirection };
     }
 
-    const direction = this.directionScratch.copy(moveDirection).normalize();
     const adjustedDirection = moveDirection;
+    const ahead = this.raycast(position, adjustedDirection, objects, radius);
+    if (!ahead.hit) return { canMove: true, adjustedDirection };
 
-    // Check forward direction
-    const forwardResult = this.raycast(
-      this.originScratch.copy(position).setY(1), // At body height
-      direction,
-      objects,
-      radius + 0.1
-    );
-
-    if (forwardResult.hit && forwardResult.distance! < radius) {
-      if (forwardResult.normal) {
-        // Wall sliding - remove component in wall normal direction
-        const wallNormal = this.wallNormalScratch.copy(forwardResult.normal).setY(0).normalize();
-        const dot = adjustedDirection.dot(wallNormal);
-        if (dot < 0) {
-          adjustedDirection.sub(wallNormal.multiplyScalar(dot));
-        }
+    if (ahead.normal) {
+      // Wall sliding - remove component in wall normal direction
+      const wallNormal = this.wallNormalScratch.copy(ahead.normal).setY(0).normalize();
+      const dot = adjustedDirection.dot(wallNormal);
+      if (dot < 0) {
+        adjustedDirection.sub(wallNormal.multiplyScalar(dot));
+      }
+      if (!this.raycast(position, adjustedDirection, objects, radius).hit) {
         return { canMove: true, adjustedDirection };
       }
-      // No normal available — block movement to prevent clipping
-      return { canMove: false, adjustedDirection: adjustedDirection.set(0, 0, 0) };
     }
-
-    return { canMove: true, adjustedDirection };
+    // An inner corner, or no normal to slide along
+    return { canMove: false, adjustedDirection: adjustedDirection.set(0, 0, 0) };
   }
 
   /**

@@ -34,6 +34,7 @@ export class Player extends Entity implements IDamageable {
   private readonly scratchForward = new THREE.Vector3();
   private readonly scratchRight = new THREE.Vector3();
   private readonly scratchHorizontalMove = new THREE.Vector3();
+  private readonly scratchFeet = new THREE.Vector3();
   private readonly scratchUp = new THREE.Vector3(0, 1, 0);
 
   // Weapon
@@ -48,6 +49,8 @@ export class Player extends Entity implements IDamageable {
   private readonly GRAVITY: number = GAME_CONFIG.PHYSICS.GRAVITY;
   private readonly PLAYER_HEIGHT: number = GAME_CONFIG.PLAYER.HEIGHT;
   private readonly JUMP_SPEED: number = GAME_CONFIG.PLAYER.JUMP_SPEED;
+  // Feet this far below the top of an obstacle still land on it
+  private readonly LANDING_DEPTH: number = 0.1;
 
   constructor(
     scene: THREE.Scene,
@@ -107,9 +110,13 @@ export class Player extends Entity implements IDamageable {
     if (horizontalMove.lengthSq() > 0) {
       horizontalMove.normalize().multiplyScalar(this.speed * deltaTime);
 
-      // Check collision
+      // Check collision at the feet, just above the height at which they land
+      // on top. Higher up a low crate is missed, and a fixed height would block
+      // a player who flies over cover.
+      const feet = this.scratchFeet.copy(this.camera.position);
+      feet.y -= this.PLAYER_HEIGHT - this.LANDING_DEPTH;
       const collision = CollisionUtils.checkMovementCollision(
-        this.camera.position,
+        feet,
         horizontalMove,
         this.collidables,
         GAME_CONFIG.PLAYER.RADIUS
@@ -242,7 +249,7 @@ export class Player extends Entity implements IDamageable {
 
       // Check if feet are at or slightly below the top surface (landing threshold)
       const landingThreshold = 0.3; // Allow landing if feet are within this distance above the top
-      const atTopSurface = feetY <= topY + landingThreshold && feetY >= topY - 0.1;
+      const atTopSurface = feetY <= topY + landingThreshold && feetY >= topY - this.LANDING_DEPTH;
 
       if (withinX && withinZ && atTopSurface) {
         return topY;
