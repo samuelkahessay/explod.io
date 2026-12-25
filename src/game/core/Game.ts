@@ -264,6 +264,18 @@ export class Game {
     }
   }
 
+  /** Start, resume or retry, whichever comes next. */
+  public begin(): void {
+    if (this.player.isDead()) this.restart();
+    if (this.state.isPaused) this.togglePause();
+    else if (!this.state.isRunning) this.start();
+  }
+
+  /** Pause a running round. */
+  public halt(): void {
+    if (this.state.isRunning && !this.state.isPaused) this.togglePause();
+  }
+
   public start(): void {
     this.state.isRunning = true;
     this.state.isPaused = false;
@@ -306,8 +318,6 @@ export class Game {
 
     // Apply time scale to game loop
     this.gameLoop.timeScale = this.currentTimeScale;
-
-    if (this.state.isPaused || !this.player.isLocked()) return;
 
     this.state.timeElapsed += deltaTime;
 

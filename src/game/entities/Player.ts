@@ -212,12 +212,9 @@ export class Player extends Entity implements IDamageable {
     this.controls.lock();
   }
 
+  /** Let go of the mouse, if this round holds it. */
   public unlock(): void {
-    this.controls.unlock();
-  }
-
-  public isLocked(): boolean {
-    return this.controls.isLocked;
+    if (this.controls.isLocked) this.controls.unlock();
   }
 
   /** Take a step, sliding along whatever is in the way. Returns the way made. */

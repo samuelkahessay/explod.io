@@ -30,7 +30,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
     adsProgress: 0,
   });
 
-  const [isLocked, setIsLocked] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
   const [showGameOver, setShowGameOver] = useState(false);
   const [theme, setTheme] = useState<ThemeType | null>(null);
   const [perfStats, setPerfStats] = useState<PerfStats | null>(null);
@@ -38,6 +38,23 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
   const [pointerLockFailed, setPointerLockFailed] = useState(false);
 
   const handleLockError = useCallback(() => setPointerLockFailed(true), []);
+
+  // Start, resume or retry
+  const begin = useCallback(() => {
+    const game = gameRef.current;
+    if (!game) return;
+    setPointerLockFailed(false);
+    showGameOverRef.current = false;
+    setShowGameOver(false);
+    game.begin();
+    setIsPlaying(true);
+  }, []);
+
+  // Pause
+  const halt = useCallback(() => {
+    gameRef.current?.halt();
+    setIsPlaying(false);
+  }, []);
 
   // Load theme on mount - must complete before game initializes
   useEffect(() => {
@@ -77,30 +94,17 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
       if (newState.playerHealth <= 0 && !showGameOverRef.current) {
         setShowGameOver(true);
         showGameOverRef.current = true;
+        setIsPlaying(false);
         if (onGameOver) {
           onGameOver(newState.score);
         }
       }
     };
 
-    // Handle pointer lock changes
+    // With a mouse, a round runs while the browser grants pointer lock
     const handleLockChange = () => {
-      const locked = document.pointerLockElement === container;
-      setIsLocked(locked);
-      const state = game.getState();
-      if (!locked) {
-        if (state.isRunning && !state.isPaused) game.togglePause();
-        return;
-      }
-
-      setPointerLockFailed(false);
-      if (showGameOverRef.current) {
-        game.restart();
-        showGameOverRef.current = false;
-        setShowGameOver(false);
-      }
-      if (state.isPaused) game.togglePause();
-      else if (!state.isRunning) game.start();
+      if (document.pointerLockElement === container) begin();
+      else halt();
     };
 
     document.addEventListener('pointerlockchange', handleLockChange);
@@ -118,16 +122,15 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
       game.onStateUpdate = null;
       game.dispose();
     };
-  }, [handleLockError, onGameOver, theme]);
+  }, [begin, halt, handleLockError, onGameOver, theme]);
 
   useEffect(() => {
     const game = gameRef.current;
-    if (!game || !isLocked) return;
+    if (!game || !isPlaying) return;
     const interval = window.setInterval(() => setPerfStats(game.getPerfStats()), 250);
     return () => window.clearInterval(interval);
-  }, [isLocked]);
+  }, [isPlaying]);
 
-  // Start, resume, and restart only after the browser grants pointer lock.
   const handleClick = useCallback(() => {
     const container = containerRef.current;
     if (!gameRef.current || !container || document.pointerLockElement === container) return;
@@ -176,7 +179,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
       <PerfOverlay stats={perfStats} />
 
       {/* HUD Overlay */}
-      {isLocked && !showGameOver && (
+      {isPlaying && !showGameOver && (
         <HUD
           health={gameState.playerHealth}
           maxHealth={GAME_CONFIG.PLAYER.HEALTH}
@@ -187,12 +190,12 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
       )}
 
       {/* Crosshair - Dynamic based on ADS */}
-      {isLocked && !showGameOver && (
+      {isPlaying && !showGameOver && (
         <Crosshair adsProgress={gameState.adsProgress} />
       )}
 
       {/* Start Screen */}
-      {!isLocked && !showGameOver && !gameState.isRunning && (
+      {!isPlaying && !showGameOver && !gameState.isRunning && (
         <div className="absolute inset-0 flex items-center justify-center bg-black/70">
           <div className="text-center">
             <h1 className="text-6xl font-bold text-white mb-4">
@@ -251,7 +254,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
       )}
 
       {/* Paused Screen */}
-      {!isLocked && !showGameOver && gameState.isRunning && (
+      {!isPlaying && !showGameOver && gameState.isRunning && (
         <div className="absolute inset-0 flex items-center justify-center bg-black/50">
           <div className="text-center text-white">
             <h2 className="text-4xl font-bold mb-4">PAUSED</h2>

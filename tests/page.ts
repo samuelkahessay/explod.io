@@ -58,7 +58,7 @@ function webgl() {
   });
 }
 
-export function openPage() {
+export function openPage({ pointerLock = true } = {}) {
   const contexts: { isContextLost(): boolean }[] = [];
   const createElement = () => {
     const context = webgl();
@@ -73,12 +73,12 @@ export function openPage() {
       },
     });
   };
-  const document = Object.assign(new Target(), {
-    pointerLockElement: null as object | null,
-    createElement,
-    createElementNS: createElement,
-    exitPointerLock: () => lock(null),
-  });
+  // iPhones have none of the pointer lock API
+  const document: Target & { pointerLockElement?: object | null } = Object.assign(
+    new Target(),
+    { createElement, createElementNS: createElement },
+    pointerLock && { pointerLockElement: null, exitPointerLock: () => lock(null) }
+  );
   const window = Object.assign(new Target(), { devicePixelRatio: 1 });
   const container = Object.assign(new Target(), {
     ownerDocument: document,
