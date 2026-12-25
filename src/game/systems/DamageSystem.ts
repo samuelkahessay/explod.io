@@ -148,11 +148,12 @@ export class DamageSystem {
         // Ensure bounding boxes are current before limb damage calculation
         enemy.ensureBoundingBoxesUpdated();
 
-        // Check line of sight
+        // Check line of sight to the body. A line to the feet runs along the
+        // floor and slips under the bottom edge of cover.
         if (
           CollisionUtils.hasLineOfSight(
             explosionCenter,
-            enemy.position,
+            enemy.position.clone().setY(enemy.position.y + 1),
             obstacles
           )
         ) {
