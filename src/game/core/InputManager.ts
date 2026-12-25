@@ -2,15 +2,8 @@ import { InputState } from '../types/GameTypes';
 
 export class InputManager {
   // What is held right now
-  private inputState: InputState = {
-    forward: false,
-    backward: false,
-    left: false,
-    right: false,
-    jump: false,
-    fire: false,
-    aim: false,
-  };
+  private keys = { forward: false, backward: false, left: false, right: false };
+  private held = { jump: false, fire: false, aim: false };
 
   // Presses that no frame has read yet. A tap can be over before the next frame.
   private tapped = { fire: false, jump: false };
@@ -37,15 +30,8 @@ export class InputManager {
   // and nothing pressed before a pause or a death may still count after it
   private releaseAll = (): void => {
     this.tapped = { fire: false, jump: false };
-    this.inputState = {
-      forward: false,
-      backward: false,
-      left: false,
-      right: false,
-      jump: false,
-      fire: false,
-      aim: false,
-    };
+    this.keys = { forward: false, backward: false, left: false, right: false };
+    this.held = { jump: false, fire: false, aim: false };
   };
 
   private onPointerLockChange = (): void => {
@@ -60,25 +46,25 @@ export class InputManager {
     switch (event.code) {
       case 'KeyW':
       case 'ArrowUp':
-        this.inputState.forward = true;
+        this.keys.forward = true;
         break;
       case 'KeyS':
       case 'ArrowDown':
-        this.inputState.backward = true;
+        this.keys.backward = true;
         break;
       case 'KeyA':
       case 'ArrowLeft':
-        this.inputState.left = true;
+        this.keys.left = true;
         break;
       case 'KeyD':
       case 'ArrowRight':
-        this.inputState.right = true;
+        this.keys.right = true;
         break;
       case 'Space':
         // Without pointer lock Space presses a menu button
         if (!document.pointerLockElement) break;
         if (!event.repeat) this.tapped.jump = true;
-        this.inputState.jump = true;
+        this.held.jump = true;
         break;
     }
   };
@@ -87,22 +73,22 @@ export class InputManager {
     switch (event.code) {
       case 'KeyW':
       case 'ArrowUp':
-        this.inputState.forward = false;
+        this.keys.forward = false;
         break;
       case 'KeyS':
       case 'ArrowDown':
-        this.inputState.backward = false;
+        this.keys.backward = false;
         break;
       case 'KeyA':
       case 'ArrowLeft':
-        this.inputState.left = false;
+        this.keys.left = false;
         break;
       case 'KeyD':
       case 'ArrowRight':
-        this.inputState.right = false;
+        this.keys.right = false;
         break;
       case 'Space':
-        this.inputState.jump = false;
+        this.held.jump = false;
         break;
     }
   };
@@ -112,17 +98,17 @@ export class InputManager {
     if (!document.pointerLockElement) return;
     if (event.button === 0) {
       this.tapped.fire = true;
-      this.inputState.fire = true;
+      this.held.fire = true;
     } else if (event.button === 2) {
-      this.inputState.aim = true;
+      this.held.aim = true;
     }
   };
 
   private onMouseUp = (event: MouseEvent): void => {
     if (event.button === 0) {
-      this.inputState.fire = false;
+      this.held.fire = false;
     } else if (event.button === 2) {
-      this.inputState.aim = false;
+      this.held.aim = false;
     }
   };
 
@@ -131,27 +117,31 @@ export class InputManager {
     this.mouseDelta.y += Math.abs(event.movementY);
   };
 
+  /** Of two opposite keys, back and right win. */
+  private direction(): Pick<InputState, 'x' | 'z'> {
+    const { forward, backward, left, right } = this.keys;
+    return { x: right ? 1 : left ? -1 : 0, z: backward ? -1 : forward ? 1 : 0 };
+  }
+
   public getInputState(): InputState {
     const { fire, jump } = this.tapped;
     this.tapped = { fire: false, jump: false };
     return {
-      ...this.inputState,
-      fire: this.inputState.fire || fire,
-      jump: this.inputState.jump || jump,
+      ...this.direction(),
+      fire: this.held.fire || fire,
+      jump: this.held.jump || jump,
+      aim: this.held.aim,
     };
   }
 
   // Check if player is providing any input (for bullet time)
   public isPlayerActive(): boolean {
-    const hasMovement =
-      this.inputState.forward ||
-      this.inputState.backward ||
-      this.inputState.left ||
-      this.inputState.right;
+    const { x, z } = this.direction();
+    const hasMovement = x !== 0 || z !== 0;
     const hasMouseMovement = this.mouseDelta.x > 0.5 || this.mouseDelta.y > 0.5;
-    const hasFire = this.inputState.fire || this.tapped.fire;
-    const hasJump = this.inputState.jump || this.tapped.jump;
-    const hasAim = this.inputState.aim;
+    const hasFire = this.held.fire || this.tapped.fire;
+    const hasJump = this.held.jump || this.tapped.jump;
+    const hasAim = this.held.aim;
 
     // Reset mouse delta after checking
     this.mouseDelta = { x: 0, y: 0 };

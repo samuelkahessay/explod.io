@@ -5,8 +5,8 @@ import { GAME_CONFIG } from '@/config/gameConfig';
 import { Player } from '@/game/entities/Player';
 
 const EYE = GAME_CONFIG.PLAYER.HEIGHT;
-const idle = { forward: false, backward: false, left: false, right: false, jump: false, fire: false, aim: false };
-const forward = { ...idle, forward: true }; // the camera looks along -z
+const idle = { x: 0, z: 0, jump: false, fire: false, aim: false };
+const forward = { ...idle, z: 1 }; // the camera looks along -z
 
 function obstacle(height: number, x = 0, z = 0, width = 4, depth = 4) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth));
@@ -54,7 +54,7 @@ test('tall cover stops a player on the floor but not one flying over it', () => 
 
 test('a player pushing into an inner corner enters neither side', () => {
   const player = spawn([0, EYE, 0], obstacle(3.5, 0, -4), obstacle(0.8, 4, 0));
-  const { x, z } = run(player, { ...forward, right: true }, 2);
+  const { x, z } = run(player, { ...forward, x: 1 }, 2);
   assert.ok(x <= 2 && z >= -2, `ended at ${x}, ${z}`);
 });
 

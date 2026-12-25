@@ -152,12 +152,7 @@ export class Player extends Entity implements IDamageable {
   }
 
   public processInput(input: InputState): void {
-    this.moveDirection.set(0, 0, 0);
-
-    if (input.forward) this.moveDirection.z = 1;
-    if (input.backward) this.moveDirection.z = -1;
-    if (input.left) this.moveDirection.x = -1;
-    if (input.right) this.moveDirection.x = 1;
+    this.moveDirection.set(input.x, 0, input.z);
 
     // Handle ADS state
     this.isAiming = input.aim;
