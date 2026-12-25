@@ -8,6 +8,9 @@ export class GameLoop {
   private updateCallbacks: UpdateCallback[] = [];
   private renderCallback: (() => void) | null = null;
 
+  /** Hears the frame rate once a second. */
+  public onSecond: ((fps: number) => void) | null = null;
+
   // Performance tracking
   private frameCount: number = 0;
   private fpsUpdateInterval: number = 1000;
@@ -82,6 +85,7 @@ export class GameLoop {
       );
       this.frameCount = 0;
       this.lastFpsUpdate = currentTime;
+      this.onSecond?.(this.currentFps);
     }
 
     // Update all systems with scaled delta time

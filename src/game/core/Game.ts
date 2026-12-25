@@ -3,6 +3,7 @@ import { SceneManager } from './SceneManager';
 import { GameLoop } from './GameLoop';
 import { InputManager } from './InputManager';
 import { TouchInput } from './TouchInput';
+import { QualitySteps } from './QualitySteps';
 import { Player } from '../entities/Player';
 import { HumanoidEnemy } from '../entities/HumanoidEnemy';
 import { Projectile } from '../entities/Projectile';
@@ -120,6 +121,16 @@ export class Game {
   private readonly nearbyStaticScratch: THREE.Object3D[] = [];
   private readonly nearbyEnemiesScratch: THREE.Object3D[] = [];
   private readonly projectileCollidablesScratch: THREE.Object3D[] = [];
+
+  // What a slow phone gives up, in this order
+  private readonly quality = new QualitySteps([
+    () => this.capPixelRatio(1.5),
+    () => this.capPixelRatio(1.25),
+    () => this.capPixelRatio(1),
+    () => this.dropShadows(),
+    () => this.dropBloom(),
+  ]);
+  private withTouch = false;
 
   // Callbacks
   public onStateUpdate: ((state: GameState) => void) | null = null;
@@ -258,6 +269,10 @@ export class Game {
       this.sceneManager.render();
     });
 
+    this.gameLoop.onSecond = (fps) => {
+      if (this.withTouch) this.quality.second(fps);
+    };
+
     // Perf/quality shortcuts (P: post-processing, L: shadows, [/]: pixel ratio cap)
     window.addEventListener('keydown', this.onPerfKeyDown);
 
@@ -268,7 +283,8 @@ export class Game {
   }
 
   /** Start, resume or retry, whichever comes next. */
-  public begin(): void {
+  public begin(withTouch = false): void {
+    this.withTouch = withTouch;
     if (this.player.isDead()) this.restart();
     if (this.state.isPaused) this.togglePause();
     else if (!this.state.isRunning) this.start();
@@ -934,6 +950,26 @@ export class Game {
         enemy.invalidateBoundingBoxes();
       }
     }
+  }
+
+  private capPixelRatio(ratio: number) {
+    const { sceneManager } = this;
+    if (sceneManager.getPixelRatio() <= ratio) return null;
+    const cap = sceneManager.getPixelRatioCap();
+    sceneManager.setPixelRatioCap(ratio);
+    return () => sceneManager.setPixelRatioCap(cap);
+  }
+
+  private dropShadows() {
+    if (!this.sceneManager.getShadowsEnabled()) return null;
+    this.sceneManager.setShadowsEnabled(false);
+    return () => this.sceneManager.setShadowsEnabled(true);
+  }
+
+  private dropBloom() {
+    if (!this.sceneManager.getPostProcessingEnabled()) return null;
+    this.sceneManager.setPostProcessing(false);
+    return () => this.sceneManager.setPostProcessing(true);
   }
 
   private gameOver(): void {

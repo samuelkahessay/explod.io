@@ -54,7 +54,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
     setPointerLockFailed(false);
     showGameOverRef.current = false;
     setShowGameOver(false);
-    game.begin();
+    game.begin(withTouch);
     setIsPlaying(true);
   }, []);
 
