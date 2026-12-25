@@ -201,6 +201,16 @@ export class SceneManager {
   }
 
   /**
+   * Drop a bloom spike and an ADS zoom at once
+   */
+  public resetView(): void {
+    this.currentBloomStrength = this.targetBloomStrength = this.baseBloomStrength;
+    this.bloomPass.strength = this.baseBloomStrength;
+    this.currentFOV = this.targetFOV = this.camera.fov = this.baseFOV;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /**
    * Toggle post-processing on/off
    */
   public setPostProcessing(enabled: boolean): void {

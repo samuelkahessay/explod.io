@@ -263,8 +263,11 @@ export class Player extends Entity implements IDamageable {
     this.health = this.maxHealth;
     this.position.copy(SPAWN_POSITION);
     this.camera.position.copy(this.position);
+    this.camera.rotation.set(0, 0, 0);
     this.velocity.set(0, 0, 0);
     this.canJump = true;
+    this.weapon.reset();
+    this.weaponViewModel.reset();
   }
 
   public dispose(): void {

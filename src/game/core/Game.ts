@@ -1000,6 +1000,11 @@ export class Game {
     // Reset player
     this.player.reset();
 
+    // Clear what the last frame before the death left on the screen
+    this.screenShake.stopShake();
+    this.sceneManager.resetView();
+    this.currentTimeScale = this.gameLoop.timeScale = this.NORMAL_TIME_SCALE;
+
     // Reset state
     this.state = {
       isRunning: false,

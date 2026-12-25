@@ -420,6 +420,11 @@ export class WeaponViewModel {
     this.weaponGroup.quaternion.multiply(this.scratchRecoilQuat);
   }
 
+  public reset(): void {
+    this.adsProgress = 0;
+    this.recoilAmount = 0;
+  }
+
   public triggerRecoil(): void {
     this.recoilAmount = 1;
   }

@@ -50,6 +50,10 @@ export class RocketLauncher {
     }
   }
 
+  public reset(): void {
+    this.cooldown = 0;
+  }
+
   public fire(): Projectile | null {
     if (this.cooldown > 0) {
       return null;
