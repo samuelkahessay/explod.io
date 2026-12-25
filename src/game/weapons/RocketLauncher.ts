@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Projectile } from '../entities/Projectile';
 import { ProjectileConfig } from '../types/GameTypes';
+import { CollisionUtils } from '../utils/CollisionUtils';
 import { GAME_CONFIG } from '@/config/gameConfig';
 
 export class RocketLauncher {
@@ -65,6 +66,13 @@ export class RocketLauncher {
     } else {
       // Fallback: fire position slightly in front of camera
       position = this.camera.position.clone().add(direction.clone().multiplyScalar(1));
+    }
+
+    // Up close the barrel reaches into the wall. Launch from the eye instead,
+    // so the rocket still meets the near face.
+    const toMuzzle = position.clone().sub(this.camera.position);
+    if (CollisionUtils.raycast(this.camera.position, toMuzzle, this.collidables, toMuzzle.length()).hit) {
+      position.copy(this.camera.position);
     }
 
     // Create projectile (use pool if available, otherwise create new)
