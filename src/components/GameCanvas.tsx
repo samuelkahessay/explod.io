@@ -9,6 +9,7 @@ import { ThemeType } from '@/config/themeConfig';
 import { getTheme } from '@/utils/settings';
 import HUD from './HUD';
 import Crosshair from './Crosshair';
+import MenuButton from './MenuButton';
 import PerfOverlay from './PerfOverlay';
 import TouchControls from './TouchControls';
 import TouchHUD from './TouchHUD';
@@ -241,8 +242,8 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
             <p className="text-2xl max-sm:text-xl short:text-xl text-gray-300 mb-8 short:mb-4">
               {isChristmas ? 'Defend the North Pole!' : 'Rocket Launcher Arena'}
             </p>
-            <button
-              onClick={handleClick}
+            <MenuButton
+              onPress={handleClick}
               className={`px-8 py-4 text-white text-xl font-bold rounded-lg transition-colors ${
                 isChristmas
                   ? 'bg-green-600 hover:bg-green-700'
@@ -250,7 +251,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
               }`}
             >
               {isChristmas ? 'SAVE CHRISTMAS' : isTouch ? 'TAP TO PLAY' : 'CLICK TO PLAY'}
-            </button>
+            </MenuButton>
             {isTouch ? (
               <div className="mt-8 short:mt-4 text-balance text-gray-300">
                 <p>Left thumb moves, right thumb looks.</p>
@@ -284,8 +285,8 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
                 Time Survived: {Math.floor(gameState.timeElapsed)}s
               </p>
             </div>
-            <button
-              onClick={handleClick}
+            <MenuButton
+              onPress={handleClick}
               className={`px-8 py-4 text-white text-xl font-bold rounded-lg transition-colors ${
                 isChristmas
                   ? 'bg-green-600 hover:bg-green-700'
@@ -293,7 +294,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
               }`}
             >
               {isChristmas ? 'TRY AGAIN' : 'PLAY AGAIN'}
-            </button>
+            </MenuButton>
           </div>
         </div>
       )}
@@ -303,9 +304,9 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
         <div className="absolute inset-0 flex items-center justify-center bg-black/50">
           <div className="text-center text-white">
             <h2 className="text-4xl font-bold mb-4">PAUSED</h2>
-            <button onClick={handleClick} className="rounded bg-white/20 px-6 py-3 text-xl hover:bg-white/30">
+            <MenuButton onPress={handleClick} className="rounded bg-white/20 px-6 py-3 text-xl hover:bg-white/30">
               Resume
-            </button>
+            </MenuButton>
           </div>
         </div>
       )}
