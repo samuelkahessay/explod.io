@@ -123,6 +123,10 @@ export class SceneManager {
     this.renderer.setSize(width, height);
     this.composer.setPixelRatio(pixelRatio);
     this.composer.setSize(width, height);
+
+    // Resizing blanks the canvas, and no frame follows while the game is
+    // paused or over. Before the first round there is no picture to restore.
+    if (this.renderer.info.render.frame > 0) this.render();
   };
 
   public render(): void {
