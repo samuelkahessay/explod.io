@@ -24,10 +24,10 @@ function spawn(at: [number, number, number], ...obstacles: THREE.Mesh[]) {
   return player;
 }
 
-function run(player: Player, input: typeof idle, seconds: number) {
-  for (let i = 0; i < seconds * 60; i++) {
+function run(player: Player, input: typeof idle, seconds: number, step = 1 / 60) {
+  for (let i = 0; i < seconds / step; i++) {
     player.processInput(input);
-    player.update(1 / 60);
+    player.update(step);
     player.camera.updateMatrixWorld();
   }
   return player.position.clone();
@@ -57,3 +57,32 @@ test('a player pushing into an inner corner enters neither side', () => {
   const { x, z } = run(player, { ...forward, right: true }, 2);
   assert.ok(x <= 2 && z >= -2, `ended at ${x}, ${z}`);
 });
+
+const steps = { '30 fps': 1 / 30, '60 fps': 1 / 60, '144 fps': 1 / 144, 'bullet time': 0.05 / 60 };
+for (const [name, step] of Object.entries(steps)) {
+  test(`a falling player lands on a low crate, ${name}`, () => {
+    // Speeds from a plain jump up to a fall after two rockets
+    for (const speed of [0, 8, 16, 24, 40]) {
+      for (let height = 1; height < 2.4; height += 0.07) {
+        const player = spawn([1.5, EYE + height, 1.5], obstacle(0.8));
+        player.velocity.y = -speed;
+        const { y } = run(player, idle, 1, step);
+        assert.ok(Math.abs(y - (EYE + 0.8)) < 1e-6, `fell at ${speed} m/s from ${height} m and ended at ${y}`);
+      }
+    }
+  });
+
+  test(`a player beside a low crate or below its top stays off it, ${name}`, () => {
+    // The crate ends at x = 2, and feet closer than 0.5 m to it can land on its edge
+    const standing = spawn([2.3, EYE, 0], obstacle(0.8));
+    assert.equal(run(standing, idle, 1, step).y, EYE, 'stands beside it');
+
+    const hopping = spawn([2.3, EYE, 0], obstacle(0.8));
+    hopping.velocity.y = 6; // feet reach 0.6 m
+    assert.equal(run(hopping, idle, 1, step).y, EYE, 'hops beside it');
+
+    const falling = spawn([2.6, EYE + 2, 0], obstacle(0.8));
+    falling.velocity.y = -24;
+    assert.equal(run(falling, idle, 1, step).y, EYE, 'falls past it');
+  });
+}

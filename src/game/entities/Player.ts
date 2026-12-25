@@ -127,12 +127,13 @@ export class Player extends Entity implements IDamageable {
     }
 
     // Apply vertical movement
+    const feetBefore = this.camera.position.y - this.PLAYER_HEIGHT;
     this.camera.position.y += this.velocity.y * deltaTime;
 
     // Check for landing on obstacles (when falling)
     if (this.velocity.y < 0) {
-      const feetPosition = this.camera.position.y - this.PLAYER_HEIGHT;
-      const landingHeight = this.checkObstacleLanding(feetPosition);
+      const feetNow = this.camera.position.y - this.PLAYER_HEIGHT;
+      const landingHeight = this.checkObstacleLanding(feetBefore, feetNow);
       if (landingHeight !== null) {
         this.velocity.y = 0;
         this.camera.position.y = landingHeight + this.PLAYER_HEIGHT;
@@ -232,10 +233,11 @@ export class Player extends Entity implements IDamageable {
   }
 
   /**
-   * Check if player can land on an obstacle
+   * Check if the feet came down through the top of an obstacle in this step.
+   * One step of a fast fall is longer than any fixed distance to the top.
    * Returns the obstacle top height if landing, null otherwise
    */
-  private checkObstacleLanding(feetY: number): number | null {
+  private checkObstacleLanding(feetBefore: number, feetNow: number): number | null {
     const playerX = this.camera.position.x;
     const playerZ = this.camera.position.z;
     const radius = GAME_CONFIG.PLAYER.RADIUS;
@@ -247,11 +249,9 @@ export class Player extends Entity implements IDamageable {
       const withinX = playerX >= box.min.x - radius && playerX <= box.max.x + radius;
       const withinZ = playerZ >= box.min.z - radius && playerZ <= box.max.z + radius;
 
-      // Check if feet are at or slightly below the top surface (landing threshold)
-      const landingThreshold = 0.3; // Allow landing if feet are within this distance above the top
-      const atTopSurface = feetY <= topY + landingThreshold && feetY >= topY - this.LANDING_DEPTH;
+      const cameThroughTop = feetBefore >= topY - this.LANDING_DEPTH && feetNow <= topY;
 
-      if (withinX && withinZ && atTopSurface) {
+      if (withinX && withinZ && cameThroughTop) {
         return topY;
       }
     }
