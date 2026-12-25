@@ -10,15 +10,21 @@ import { getTheme } from '@/utils/settings';
 import HUD from './HUD';
 import Crosshair from './Crosshair';
 import PerfOverlay from './PerfOverlay';
+import TouchControls from './TouchControls';
+import TouchHUD from './TouchHUD';
 
 interface GameCanvasProps {
   onGameOver?: (score: number) => void;
 }
 
+const prefersTouch = () =>
+  window.matchMedia('(pointer: coarse)').matches || !('requestPointerLock' in Element.prototype);
+
 const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const gameRef = useRef<Game | null>(null);
   const showGameOverRef = useRef(false);
+  const lastPointerRef = useRef<string | null>(null);
 
   const [gameState, setGameState] = useState<GameState>({
     isRunning: false,
@@ -31,6 +37,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
   });
 
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isTouch, setIsTouch] = useState(prefersTouch);
   const [showGameOver, setShowGameOver] = useState(false);
   const [theme, setTheme] = useState<ThemeType | null>(null);
   const [perfStats, setPerfStats] = useState<PerfStats | null>(null);
@@ -39,10 +46,11 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
 
   const handleLockError = useCallback(() => setPointerLockFailed(true), []);
 
-  // Start, resume or retry
-  const begin = useCallback(() => {
+  // Start, resume or retry, with fingers or with the mouse
+  const begin = useCallback((withTouch: boolean) => {
     const game = gameRef.current;
     if (!game) return;
+    setIsTouch(withTouch);
     setPointerLockFailed(false);
     showGameOverRef.current = false;
     setShowGameOver(false);
@@ -103,7 +111,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
 
     // With a mouse, a round runs while the browser grants pointer lock
     const handleLockChange = () => {
-      if (document.pointerLockElement === container) begin();
+      if (document.pointerLockElement === container) begin(false);
       else halt();
     };
 
@@ -131,21 +139,35 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
     return () => window.clearInterval(interval);
   }, [isPlaying]);
 
+  // Nothing takes a finger away from the page the way pointer lock ends for a
+  // mouse, so another app, tab or window has to pause a touch round here
+  useEffect(() => {
+    if (!isPlaying || !isTouch) return;
+    document.addEventListener('visibilitychange', halt);
+    window.addEventListener('blur', halt);
+    return () => {
+      document.removeEventListener('visibilitychange', halt);
+      window.removeEventListener('blur', halt);
+    };
+  }, [halt, isPlaying, isTouch]);
+
+  // Whatever pressed the button plays the round. A mouse has to be captured first.
   const handleClick = useCallback(() => {
     const container = containerRef.current;
     if (!gameRef.current || !container || document.pointerLockElement === container) return;
 
-    setPointerLockFailed(false);
-    if (!container.requestPointerLock) {
-      handleLockError();
+    const isMouse = lastPointerRef.current ? lastPointerRef.current === 'mouse' : !isTouch;
+    if (!isMouse || !container.requestPointerLock) {
+      begin(true);
       return;
     }
+    setPointerLockFailed(false);
     try {
       container.requestPointerLock()?.catch(handleLockError);
     } catch {
       handleLockError();
     }
-  }, [handleLockError]);
+  }, [begin, handleLockError, isTouch]);
 
   if (initFailed) {
     return (
@@ -169,17 +191,30 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
   }
 
   return (
-    <div className="relative w-full h-screen bg-black">
+    <div
+      className="relative w-full h-screen bg-black"
+      onPointerDownCapture={(event) => { lastPointerRef.current = event.pointerType; }}
+    >
       <div
         ref={containerRef}
         className="w-full h-full cursor-crosshair"
         onClick={handleClick}
       />
 
-      <PerfOverlay stats={perfStats} />
+      {!isTouch && <PerfOverlay stats={perfStats} />}
 
       {/* HUD Overlay */}
-      {isPlaying && !showGameOver && (
+      {isPlaying && isTouch && (
+        <TouchHUD
+          health={gameState.playerHealth}
+          maxHealth={GAME_CONFIG.PLAYER.HEALTH}
+          score={gameState.score}
+          enemiesKilled={gameState.enemiesKilled}
+          fps={perfStats?.fps ?? 0}
+          theme={theme}
+        />
+      )}
+      {isPlaying && !isTouch && !showGameOver && (
         <HUD
           health={gameState.playerHealth}
           maxHealth={GAME_CONFIG.PLAYER.HEALTH}
@@ -193,6 +228,8 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
       {isPlaying && !showGameOver && (
         <Crosshair adsProgress={gameState.adsProgress} />
       )}
+
+      {isPlaying && isTouch && <TouchControls game={gameRef} onPause={halt} />}
 
       {/* Start Screen */}
       {!isPlaying && !showGameOver && !gameState.isRunning && (
