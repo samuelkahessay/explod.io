@@ -9,7 +9,7 @@ const send = (type: string, detail: object) => page.dispatchEvent(Object.assign(
 
 beforeEach(() => {
   page = Object.assign(new EventTarget(), { pointerLockElement: {} });
-  Object.assign(globalThis, { document: page });
+  Object.assign(globalThis, { document: page, window: new EventTarget() });
   input = new InputManager();
 });
 
@@ -52,4 +52,13 @@ test('a tap just before a pause does not go off on resume', () => {
   send('pointerlockchange', {});
   page.pointerLockElement = {};
   assert.equal(input.getInputState().fire, false);
+});
+
+test('losing focus releases every key and button', () => {
+  send('keydown', { code: 'KeyW' });
+  send('mousedown', { button: 0 });
+  send('mousedown', { button: 2 });
+  window.dispatchEvent(new Event('blur'));
+  assert.equal(input.isPlayerActive(), false);
+  assert.ok(Object.values(input.getInputState()).every((held) => !held));
 });
