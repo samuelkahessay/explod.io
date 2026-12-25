@@ -1,6 +1,7 @@
 import { InputState } from '../types/GameTypes';
 
 export class InputManager {
+  // What is held right now
   private inputState: InputState = {
     forward: false,
     backward: false,
@@ -11,9 +12,8 @@ export class InputManager {
     aim: false,
   };
 
-  private firePressed: boolean = false;
-  private jumpPressed: boolean = false;
-  private aimPressed: boolean = false;
+  // Presses that no frame has read yet. A tap can be over before the next frame.
+  private tapped = { fire: false, jump: false };
 
   // Mouse movement tracking for bullet time
   private mouseDelta: { x: number; y: number } = { x: 0, y: 0 };
@@ -35,7 +35,7 @@ export class InputManager {
 
   // Keys and buttons released in another window or tab are never reported here
   private onBlur = (): void => {
-    this.firePressed = this.jumpPressed = this.aimPressed = false;
+    this.tapped = { fire: false, jump: false };
     this.inputState = {
       forward: false,
       backward: false,
@@ -50,6 +50,7 @@ export class InputManager {
   // A tap that no frame has read yet must not go off after a pause or a retry
   private onPointerLockChange = (): void => {
     if (document.pointerLockElement) return;
+    this.tapped = { fire: false, jump: false };
     this.inputState.fire = false;
     this.inputState.jump = false;
   };
@@ -79,7 +80,7 @@ export class InputManager {
       case 'Space':
         // Without pointer lock Space presses a menu button
         if (!document.pointerLockElement) break;
-        this.jumpPressed = true;
+        if (!event.repeat) this.tapped.jump = true;
         this.inputState.jump = true;
         break;
     }
@@ -104,7 +105,7 @@ export class InputManager {
         this.inputState.right = false;
         break;
       case 'Space':
-        this.jumpPressed = false;
+        this.inputState.jump = false;
         break;
     }
   };
@@ -113,19 +114,17 @@ export class InputManager {
     // Without pointer lock the click belongs to a menu, not to the game
     if (!document.pointerLockElement) return;
     if (event.button === 0) {
-      this.firePressed = true;
+      this.tapped.fire = true;
       this.inputState.fire = true;
     } else if (event.button === 2) {
-      this.aimPressed = true;
       this.inputState.aim = true;
     }
   };
 
   private onMouseUp = (event: MouseEvent): void => {
     if (event.button === 0) {
-      this.firePressed = false;
+      this.inputState.fire = false;
     } else if (event.button === 2) {
-      this.aimPressed = false;
       this.inputState.aim = false;
     }
   };
@@ -136,24 +135,13 @@ export class InputManager {
   };
 
   public getInputState(): InputState {
-    const state = { ...this.inputState };
-    // Reset fire and jump after reading, but keep them true if still pressed.
-    // Clearing them on release would lose a tap shorter than one frame.
-    if (!this.firePressed) {
-      this.inputState.fire = false;
-    }
-    if (!this.jumpPressed) {
-      this.inputState.jump = false;
-    }
-    return state;
-  }
-
-  public consumeFire(): boolean {
-    if (this.inputState.fire) {
-      this.inputState.fire = false;
-      return true;
-    }
-    return false;
+    const { fire, jump } = this.tapped;
+    this.tapped = { fire: false, jump: false };
+    return {
+      ...this.inputState,
+      fire: this.inputState.fire || fire,
+      jump: this.inputState.jump || jump,
+    };
   }
 
   // Check if player is providing any input (for bullet time)
@@ -164,9 +152,9 @@ export class InputManager {
       this.inputState.left ||
       this.inputState.right;
     const hasMouseMovement = this.mouseDelta.x > 0.5 || this.mouseDelta.y > 0.5;
-    const hasFire = this.inputState.fire || this.firePressed;
-    const hasJump = this.inputState.jump;
-    const hasAim = this.inputState.aim || this.aimPressed;
+    const hasFire = this.inputState.fire || this.tapped.fire;
+    const hasJump = this.inputState.jump || this.tapped.jump;
+    const hasAim = this.inputState.aim;
 
     // Reset mouse delta after checking
     this.mouseDelta = { x: 0, y: 0 };
