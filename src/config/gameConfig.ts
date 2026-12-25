@@ -13,6 +13,13 @@ export const GAME_CONFIG = {
     ADS_TRANSITION_SPEED: 10,
   },
 
+  // Touch controls, in CSS pixels
+  TOUCH: {
+    LOOK_DEGREES_PER_PIXEL: 120 / 250,
+    STICK_RADIUS: 56,
+    STICK_DEAD_ZONE: 10,
+  },
+
   // Arena settings
   ARENA: {
     SIZE: 40,

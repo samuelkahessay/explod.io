@@ -78,6 +78,8 @@ export interface CollisionResult {
 export interface InputState {
   x: number;  // -1 to 1, right is positive
   z: number;  // -1 to 1, ahead is positive
+  lookX: number;  // CSS pixels a finger dragged since the last frame
+  lookY: number;
   jump: boolean;
   fire: boolean;
   aim: boolean;  // Right-click ADS state

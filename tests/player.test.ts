@@ -5,7 +5,7 @@ import { GAME_CONFIG } from '@/config/gameConfig';
 import { Player } from '@/game/entities/Player';
 
 const EYE = GAME_CONFIG.PLAYER.HEIGHT;
-const idle = { x: 0, z: 0, jump: false, fire: false, aim: false };
+const idle = { x: 0, z: 0, lookX: 0, lookY: 0, jump: false, fire: false, aim: false };
 const forward = { ...idle, z: 1 }; // the camera looks along -z
 
 function obstacle(height: number, x = 0, z = 0, width = 4, depth = 4) {

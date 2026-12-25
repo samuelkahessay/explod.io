@@ -8,7 +8,7 @@ import { openPage } from './page';
 
 const EYE = GAME_CONFIG.PLAYER.HEIGHT;
 const { BLAST_RADIUS, PROJECTILE_DAMAGE } = GAME_CONFIG.ROCKET_LAUNCHER;
-const idle = { x: 0, z: 0, jump: false, fire: false, aim: false };
+const idle = { x: 0, z: 0, lookX: 0, lookY: 0, jump: false, fire: false, aim: false };
 const steps = { '30 fps': 1 / 30, '60 fps': 1 / 60, '144 fps': 1 / 144, 'bullet time': 0.05 / 60 };
 
 const page = openPage();

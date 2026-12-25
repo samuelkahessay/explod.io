@@ -37,6 +37,7 @@ export class Player extends Entity implements IDamageable {
   private readonly scratchHorizontalMove = new THREE.Vector3();
   private readonly scratchFeet = new THREE.Vector3();
   private readonly scratchUp = new THREE.Vector3(0, 1, 0);
+  private readonly scratchView = new THREE.Euler(0, 0, 0, 'YXZ');
 
   // Weapon
   public weapon: RocketLauncher;
@@ -153,6 +154,7 @@ export class Player extends Entity implements IDamageable {
 
   public processInput(input: InputState): void {
     this.moveDirection.set(input.x, 0, input.z);
+    if (input.lookX || input.lookY) this.drag(input.lookX, input.lookY);
 
     // Handle ADS state
     this.isAiming = input.aim;
@@ -174,6 +176,16 @@ export class Player extends Entity implements IDamageable {
         this.weaponViewModel.triggerRecoil();
       }
     }
+  }
+
+  /** Turn the view by a drag in CSS pixels, slower while zoomed in. */
+  private drag(x: number, y: number): void {
+    const { DEFAULT_FOV } = GAME_CONFIG.PLAYER;
+    const turn = THREE.MathUtils.degToRad(GAME_CONFIG.TOUCH.LOOK_DEGREES_PER_PIXEL) * (this.camera.fov / DEFAULT_FOV);
+    const view = this.scratchView.setFromQuaternion(this.camera.quaternion);
+    view.y -= x * turn;
+    view.x = THREE.MathUtils.clamp(view.x - y * turn, -Math.PI / 2, Math.PI / 2);
+    this.camera.quaternion.setFromEuler(view);
   }
 
   public takeDamage(amount: number): void {

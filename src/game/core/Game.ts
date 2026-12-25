@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { SceneManager } from './SceneManager';
 import { GameLoop } from './GameLoop';
 import { InputManager } from './InputManager';
+import { TouchInput } from './TouchInput';
 import { Player } from '../entities/Player';
 import { HumanoidEnemy } from '../entities/HumanoidEnemy';
 import { Projectile } from '../entities/Projectile';
@@ -50,6 +51,7 @@ export class Game {
   private sceneManager: SceneManager;
   private gameLoop: GameLoop;
   private inputManager: InputManager;
+  public readonly touch: TouchInput;
 
   private player: Player;
   private enemies: HumanoidEnemy[] = [];
@@ -148,6 +150,7 @@ export class Game {
     this.sceneManager = new SceneManager(container, theme);
     this.gameLoop = new GameLoop();
     this.inputManager = new InputManager();
+    this.touch = new TouchInput(this.inputManager);
 
     // Create player with theme
     this.player = new Player(
@@ -273,6 +276,7 @@ export class Game {
 
   /** Pause a running round. */
   public halt(): void {
+    this.touch.releaseAll();
     if (this.state.isRunning && !this.state.isPaused) this.togglePause();
   }
 
@@ -934,6 +938,7 @@ export class Game {
 
   private gameOver(): void {
     this.state.playerHealth = this.player.health;
+    this.touch.releaseAll();
     this.stop();
     this.player.unlock();
   }

@@ -4,12 +4,16 @@ export class InputManager {
   // What is held right now
   private keys = { forward: false, backward: false, left: false, right: false };
   private held = { jump: false, fire: false, aim: false };
+  private stick = { x: 0, z: 0 };
 
   // Presses that no frame has read yet. A tap can be over before the next frame.
   private tapped = { fire: false, jump: false };
 
-  // Mouse movement tracking for bullet time
-  private mouseDelta: { x: number; y: number } = { x: 0, y: 0 };
+  // What fingers dragged since the last frame. The mouse turns the view itself.
+  private dragged = { x: 0, y: 0 };
+
+  // Mouse and finger movement tracking for bullet time
+  private lookDelta: { x: number; y: number } = { x: 0, y: 0 };
 
   constructor() {
     this.setupListeners();
@@ -28,7 +32,9 @@ export class InputManager {
 
   // Keys and buttons released in another window or tab are never reported here,
   // and nothing pressed before a pause or a death may still count after it
-  private releaseAll = (): void => {
+  public releaseAll = (): void => {
+    this.stick = { x: 0, z: 0 };
+    this.dragged = { x: 0, y: 0 };
     this.tapped = { fire: false, jump: false };
     this.keys = { forward: false, backward: false, left: false, right: false };
     this.held = { jump: false, fire: false, aim: false };
@@ -113,12 +119,35 @@ export class InputManager {
   };
 
   private onMouseMove = (event: MouseEvent): void => {
-    this.mouseDelta.x += Math.abs(event.movementX);
-    this.mouseDelta.y += Math.abs(event.movementY);
+    this.lookDelta.x += Math.abs(event.movementX);
+    this.lookDelta.y += Math.abs(event.movementY);
   };
 
-  /** Of two opposite keys, back and right win. */
+  public press(button: 'fire' | 'jump' | 'aim'): void {
+    if (button !== 'aim') this.tapped[button] = true;
+    this.held[button] = true;
+  }
+
+  public release(button: 'fire' | 'jump' | 'aim'): void {
+    this.held[button] = false;
+  }
+
+  /** Point the stick, or let go of it with 0, 0. x is right, z is ahead. */
+  public steer(x: number, z: number): void {
+    this.stick = { x, z };
+  }
+
+  /** Turn the view by a drag in CSS pixels. */
+  public look(x: number, y: number): void {
+    this.dragged.x += x;
+    this.dragged.y += y;
+    this.lookDelta.x += Math.abs(x);
+    this.lookDelta.y += Math.abs(y);
+  }
+
+  /** The stick wins over the keys. Of two opposite keys, back and right win. */
   private direction(): Pick<InputState, 'x' | 'z'> {
+    if (this.stick.x || this.stick.z) return this.stick;
     const { forward, backward, left, right } = this.keys;
     return { x: right ? 1 : left ? -1 : 0, z: backward ? -1 : forward ? 1 : 0 };
   }
@@ -126,8 +155,12 @@ export class InputManager {
   public getInputState(): InputState {
     const { fire, jump } = this.tapped;
     this.tapped = { fire: false, jump: false };
+    const { x: lookX, y: lookY } = this.dragged;
+    this.dragged = { x: 0, y: 0 };
     return {
       ...this.direction(),
+      lookX,
+      lookY,
       fire: this.held.fire || fire,
       jump: this.held.jump || jump,
       aim: this.held.aim,
@@ -138,15 +171,15 @@ export class InputManager {
   public isPlayerActive(): boolean {
     const { x, z } = this.direction();
     const hasMovement = x !== 0 || z !== 0;
-    const hasMouseMovement = this.mouseDelta.x > 0.5 || this.mouseDelta.y > 0.5;
+    const hasLookMovement = this.lookDelta.x > 0.5 || this.lookDelta.y > 0.5;
     const hasFire = this.held.fire || this.tapped.fire;
     const hasJump = this.held.jump || this.tapped.jump;
     const hasAim = this.held.aim;
 
-    // Reset mouse delta after checking
-    this.mouseDelta = { x: 0, y: 0 };
+    // Reset look delta after checking
+    this.lookDelta = { x: 0, y: 0 };
 
-    return hasMovement || hasMouseMovement || hasFire || hasJump || hasAim;
+    return hasMovement || hasLookMovement || hasFire || hasJump || hasAim;
   }
 
   public dispose(): void {
