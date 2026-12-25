@@ -30,11 +30,12 @@ export class InputManager {
     document.addEventListener('mousemove', this.onMouseMove);
     document.addEventListener('contextmenu', this.onContextMenu);
     document.addEventListener('pointerlockchange', this.onPointerLockChange);
-    window.addEventListener('blur', this.onBlur);
+    window.addEventListener('blur', this.releaseAll);
   }
 
-  // Keys and buttons released in another window or tab are never reported here
-  private onBlur = (): void => {
+  // Keys and buttons released in another window or tab are never reported here,
+  // and nothing pressed before a pause or a death may still count after it
+  private releaseAll = (): void => {
     this.tapped = { fire: false, jump: false };
     this.inputState = {
       forward: false,
@@ -47,12 +48,8 @@ export class InputManager {
     };
   };
 
-  // A tap that no frame has read yet must not go off after a pause or a retry
   private onPointerLockChange = (): void => {
-    if (document.pointerLockElement) return;
-    this.tapped = { fire: false, jump: false };
-    this.inputState.fire = false;
-    this.inputState.jump = false;
+    if (!document.pointerLockElement) this.releaseAll();
   };
 
   private onContextMenu = (event: MouseEvent): void => {
@@ -170,6 +167,6 @@ export class InputManager {
     document.removeEventListener('mousemove', this.onMouseMove);
     document.removeEventListener('contextmenu', this.onContextMenu);
     document.removeEventListener('pointerlockchange', this.onPointerLockChange);
-    window.removeEventListener('blur', this.onBlur);
+    window.removeEventListener('blur', this.releaseAll);
   }
 }

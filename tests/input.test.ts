@@ -91,11 +91,24 @@ test('a tap just before a pause does not go off on resume', () => {
   assert.equal(input.getInputState().fire, false);
 });
 
-test('losing focus releases every key and button', () => {
-  send('keydown', { code: 'KeyW' });
-  send('mousedown', { button: 0 });
-  send('mousedown', { button: 2 });
-  window.dispatchEvent(new Event('blur'));
-  assert.equal(input.isPlayerActive(), false);
-  assert.ok(Object.values(input.getInputState()).every((held) => !held));
-});
+const losses: Record<string, () => void> = {
+  focus: () => window.dispatchEvent(new Event('blur')),
+  'pointer lock': () => {
+    page.pointerLockElement = null;
+    send('pointerlockchange', {});
+    page.pointerLockElement = {};
+    send('pointerlockchange', {});
+  },
+};
+for (const [name, lose] of Object.entries(losses)) {
+  test(`losing ${name} releases every key and button`, () => {
+    send('keydown', { code: 'KeyW' });
+    send('keydown', { code: 'Space' });
+    send('mousedown', { button: 0 });
+    send('mousedown', { button: 2 });
+    assert.equal(input.isPlayerActive(), true);
+    lose();
+    assert.equal(input.isPlayerActive(), false, 'bullet time can start');
+    assert.ok(Object.values(input.getInputState()).every((held) => !held));
+  });
+}
