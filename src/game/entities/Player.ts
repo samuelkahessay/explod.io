@@ -26,6 +26,7 @@ export class Player extends Entity implements IDamageable {
 
   // State
   private canJump: boolean = true;
+  private launched: boolean = false; // a blast carries the player until they land
   private moveDirection: THREE.Vector3 = new THREE.Vector3();
   private isAiming: boolean = false;
   private baseSpeed: number = GAME_CONFIG.PLAYER.SPEED;
@@ -34,6 +35,7 @@ export class Player extends Entity implements IDamageable {
   private readonly scratchForward = new THREE.Vector3();
   private readonly scratchRight = new THREE.Vector3();
   private readonly scratchHorizontalMove = new THREE.Vector3();
+  private readonly scratchFeet = new THREE.Vector3();
   private readonly scratchUp = new THREE.Vector3(0, 1, 0);
 
   // Weapon
@@ -48,6 +50,8 @@ export class Player extends Entity implements IDamageable {
   private readonly GRAVITY: number = GAME_CONFIG.PHYSICS.GRAVITY;
   private readonly PLAYER_HEIGHT: number = GAME_CONFIG.PLAYER.HEIGHT;
   private readonly JUMP_SPEED: number = GAME_CONFIG.PLAYER.JUMP_SPEED;
+  // Feet this far below the top of an obstacle still land on it
+  private readonly LANDING_DEPTH: number = 0.1;
 
   constructor(
     scene: THREE.Scene,
@@ -106,39 +110,30 @@ export class Player extends Entity implements IDamageable {
 
     if (horizontalMove.lengthSq() > 0) {
       horizontalMove.normalize().multiplyScalar(this.speed * deltaTime);
-
-      // Check collision
-      const collision = CollisionUtils.checkMovementCollision(
-        this.camera.position,
-        horizontalMove,
-        this.collidables,
-        GAME_CONFIG.PLAYER.RADIUS
-      );
-
-      // Apply movement
-      this.camera.position.add(collision.adjustedDirection);
+      this.moveHorizontally(horizontalMove);
     }
 
     // Apply vertical movement
-    this.camera.position.y += this.velocity.y * deltaTime;
+    const feetBefore = this.camera.position.y - this.PLAYER_HEIGHT;
+    let rise = this.velocity.y * deltaTime;
+    if (this.launched) {
+      // The longer a frame, the more gravity cuts off a flight. Correct for the
+      // difference to 60 fps, so a shot goes as far on every machine.
+      rise += (this.GRAVITY * (deltaTime - 1 / 60) * deltaTime) / 2;
+      const hitsFloor = feetBefore + rise < 0;
+      this.carry(hitsFloor ? (deltaTime * feetBefore) / -rise : deltaTime);
+    }
+    this.camera.position.y += rise;
 
     // Check for landing on obstacles (when falling)
     if (this.velocity.y < 0) {
-      const feetPosition = this.camera.position.y - this.PLAYER_HEIGHT;
-      const landingHeight = this.checkObstacleLanding(feetPosition);
-      if (landingHeight !== null) {
-        this.velocity.y = 0;
-        this.camera.position.y = landingHeight + this.PLAYER_HEIGHT;
-        this.canJump = true;
-      }
+      const feetNow = this.camera.position.y - this.PLAYER_HEIGHT;
+      const landingHeight = this.checkObstacleLanding(feetBefore, feetNow);
+      if (landingHeight !== null) this.land(landingHeight);
     }
 
     // Ground collision
-    if (this.camera.position.y < this.PLAYER_HEIGHT) {
-      this.velocity.y = 0;
-      this.camera.position.y = this.PLAYER_HEIGHT;
-      this.canJump = true;
-    }
+    if (this.camera.position.y < this.PLAYER_HEIGHT) this.land(0);
 
     // Keep within arena bounds
     const bounds = GAME_CONFIG.ARENA.SIZE / 2 - 1;
@@ -193,6 +188,7 @@ export class Player extends Entity implements IDamageable {
   public applyKnockback(force: THREE.Vector3): void {
     // Add knockback to velocity
     this.velocity.add(force);
+    this.launched = true;
 
     // If significant upward force and on ground, allow air control
     if (force.y > 5) {
@@ -224,11 +220,52 @@ export class Player extends Entity implements IDamageable {
     return this.controls.isLocked;
   }
 
+  /** Take a step, sliding along whatever is in the way. Returns the way made. */
+  private moveHorizontally(step: THREE.Vector3): THREE.Vector3 {
+    // Check collision at the feet, just above the height at which they land
+    // on top. Higher up a low crate is missed, and a fixed height would block
+    // a player who flies over cover.
+    const feet = this.scratchFeet.copy(this.camera.position);
+    feet.y -= this.PLAYER_HEIGHT - this.LANDING_DEPTH;
+    const collision = CollisionUtils.checkMovementCollision(
+      feet,
+      step,
+      this.collidables,
+      GAME_CONFIG.PLAYER.RADIUS
+    );
+    this.camera.position.add(collision.adjustedDirection);
+    return collision.adjustedDirection;
+  }
+
   /**
-   * Check if player can land on an obstacle
+   * Move with the push of a blast. The collision check sees one radius ahead,
+   * and several rockets are faster than that, so go in steps of half a radius.
+   */
+  private carry(seconds: number): void {
+    const distance = Math.hypot(this.velocity.x, this.velocity.z) * seconds;
+    const steps = Math.ceil(distance / (GAME_CONFIG.PLAYER.RADIUS / 2));
+    for (let i = 0; i < steps; i++) {
+      const step = this.scratchHorizontalMove.copy(this.velocity).setY(0);
+      const made = this.moveHorizontally(step.multiplyScalar(seconds / steps));
+      // A wall takes the speed towards it
+      this.velocity.x = (made.x * steps) / seconds;
+      this.velocity.z = (made.z * steps) / seconds;
+    }
+  }
+
+  private land(height: number): void {
+    this.velocity.set(0, 0, 0);
+    this.camera.position.y = height + this.PLAYER_HEIGHT;
+    this.canJump = true;
+    this.launched = false;
+  }
+
+  /**
+   * Check if the feet came down through the top of an obstacle in this step.
+   * One step of a fast fall is longer than any fixed distance to the top.
    * Returns the obstacle top height if landing, null otherwise
    */
-  private checkObstacleLanding(feetY: number): number | null {
+  private checkObstacleLanding(feetBefore: number, feetNow: number): number | null {
     const playerX = this.camera.position.x;
     const playerZ = this.camera.position.z;
     const radius = GAME_CONFIG.PLAYER.RADIUS;
@@ -240,11 +277,9 @@ export class Player extends Entity implements IDamageable {
       const withinX = playerX >= box.min.x - radius && playerX <= box.max.x + radius;
       const withinZ = playerZ >= box.min.z - radius && playerZ <= box.max.z + radius;
 
-      // Check if feet are at or slightly below the top surface (landing threshold)
-      const landingThreshold = 0.3; // Allow landing if feet are within this distance above the top
-      const atTopSurface = feetY <= topY + landingThreshold && feetY >= topY - 0.1;
+      const cameThroughTop = feetBefore >= topY - this.LANDING_DEPTH && feetNow <= topY;
 
-      if (withinX && withinZ && atTopSurface) {
+      if (withinX && withinZ && cameThroughTop) {
         return topY;
       }
     }
@@ -256,11 +291,16 @@ export class Player extends Entity implements IDamageable {
     this.health = this.maxHealth;
     this.position.copy(SPAWN_POSITION);
     this.camera.position.copy(this.position);
+    this.camera.rotation.set(0, 0, 0);
     this.velocity.set(0, 0, 0);
     this.canJump = true;
+    this.launched = false;
+    this.weapon.reset();
+    this.weaponViewModel.reset();
   }
 
   public dispose(): void {
+    this.controls.dispose();
     this.weaponViewModel.dispose();
   }
 }

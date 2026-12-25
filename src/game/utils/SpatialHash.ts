@@ -27,14 +27,15 @@ export class SpatialHash {
   }
 
   /**
-   * Get all cell keys that an object might occupy based on position and radius
+   * Get all cell keys that an object's bounding box touches
    */
-  private getCellsForObject(position: THREE.Vector3, radius: number = 0): string[] {
+  private getCellsForObject(obj: THREE.Object3D): string[] {
     const keys: string[] = [];
-    const minX = Math.floor((position.x - radius) / this.cellSize);
-    const maxX = Math.floor((position.x + radius) / this.cellSize);
-    const minZ = Math.floor((position.z - radius) / this.cellSize);
-    const maxZ = Math.floor((position.z + radius) / this.cellSize);
+    const { min, max } = new THREE.Box3().setFromObject(obj);
+    const minX = Math.floor(min.x / this.cellSize);
+    const maxX = Math.floor(max.x / this.cellSize);
+    const minZ = Math.floor(min.z / this.cellSize);
+    const maxZ = Math.floor(max.z / this.cellSize);
 
     for (let x = minX; x <= maxX; x++) {
       for (let z = minZ; z <= maxZ; z++) {
@@ -66,9 +67,8 @@ export class SpatialHash {
   /**
    * Insert an object into the spatial hash
    */
-  public insert(obj: THREE.Object3D, radius: number = 0): void {
-    const position = obj.position;
-    const cellKeys = this.getCellsForObject(position, radius);
+  public insert(obj: THREE.Object3D): void {
+    const cellKeys = this.getCellsForObject(obj);
 
     for (const key of cellKeys) {
       if (!this.grid.has(key)) {
@@ -103,9 +103,9 @@ export class SpatialHash {
   /**
    * Update an object's position in the spatial hash
    */
-  public update(obj: THREE.Object3D, radius: number = 0): void {
+  public update(obj: THREE.Object3D): void {
     this.remove(obj);
-    this.insert(obj, radius);
+    this.insert(obj);
   }
 
   /**

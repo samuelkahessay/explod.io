@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Projectile } from '../entities/Projectile';
 import { ProjectileConfig } from '../types/GameTypes';
+import { CollisionUtils } from '../utils/CollisionUtils';
 import { GAME_CONFIG } from '@/config/gameConfig';
 
 export class RocketLauncher {
@@ -14,6 +15,9 @@ export class RocketLauncher {
 
   // Optional callback to get muzzle position from weapon view model
   public getMuzzlePosition: (() => THREE.Vector3) | null = null;
+
+  // Optional callback to get the enemies a rocket can hit
+  public getTargets: () => THREE.Object3D[] = () => [];
 
   // Optional callback to acquire projectile from pool (performance optimization)
   public acquireProjectile: ((
@@ -49,6 +53,10 @@ export class RocketLauncher {
     }
   }
 
+  public reset(): void {
+    this.cooldown = 0;
+  }
+
   public fire(): Projectile | null {
     if (this.cooldown > 0) {
       return null;
@@ -65,6 +73,14 @@ export class RocketLauncher {
     } else {
       // Fallback: fire position slightly in front of camera
       position = this.camera.position.clone().add(direction.clone().multiplyScalar(1));
+    }
+
+    // Up close the barrel reaches into a wall or an enemy. Launch from the eye
+    // instead, so the rocket still meets the near side.
+    const toMuzzle = position.clone().sub(this.camera.position);
+    const inReach = [...this.collidables, ...this.getTargets()];
+    if (CollisionUtils.raycast(this.camera.position, toMuzzle, inReach, toMuzzle.length(), true).hit) {
+      position.copy(this.camera.position);
     }
 
     // Create projectile (use pool if available, otherwise create new)

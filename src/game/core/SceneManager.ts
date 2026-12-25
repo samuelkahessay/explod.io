@@ -13,6 +13,10 @@ export class SceneManager {
   public camera: THREE.PerspectiveCamera;
   public renderer: THREE.WebGLRenderer;
 
+  // Moves the picture of the world, but neither the camera nor the weapon
+  public readonly shakeOffset = new THREE.Vector3();
+  private readonly eyeScratch = new THREE.Vector3();
+
   // Post-processing
   private composer: EffectComposer;
   private bloomPass: FusedBloomPass;
@@ -123,6 +127,10 @@ export class SceneManager {
     this.renderer.setSize(width, height);
     this.composer.setPixelRatio(pixelRatio);
     this.composer.setSize(width, height);
+
+    // Resizing blanks the canvas, and no frame follows while the game is
+    // paused or over. Before the first round there is no picture to restore.
+    if (this.renderer.info.render.frame > 0) this.render();
   };
 
   public render(): void {
@@ -139,14 +147,20 @@ export class SceneManager {
 
     this.renderer.info.reset();
     this.camera.layers.set(LAYER_DEFAULT);
+    this.eyeScratch.copy(this.camera.position);
+    this.camera.position.add(this.shakeOffset);
     if (this.usePostProcessing) {
       this.composer.render();
     } else {
       this.renderer.render(this.scene, this.camera);
     }
+    this.camera.position.copy(this.eyeScratch);
 
     // The weapon casts no shadows. Keep the world shadow map for this pass.
-    const { renderer, camera } = this;
+    // A background color makes Three.js clear even with every autoClear flag off,
+    // which WebGL reports as an empty clear on each frame.
+    const { renderer, camera, scene } = this;
+    const { background } = scene;
     const { autoClear, autoClearColor, autoClearDepth, autoClearStencil } = renderer;
     const shadowAutoUpdate = renderer.shadowMap.autoUpdate;
     camera.layers.set(LAYER_WEAPON);
@@ -155,10 +169,12 @@ export class SceneManager {
     renderer.autoClearColor = false;
     renderer.autoClearDepth = false;
     renderer.autoClearStencil = false;
+    scene.background = null;
     try {
       renderer.clearDepth();
-      renderer.render(this.scene, camera);
+      renderer.render(scene, camera);
     } finally {
+      scene.background = background;
       renderer.shadowMap.autoUpdate = shadowAutoUpdate;
       renderer.autoClear = autoClear;
       renderer.autoClearColor = autoClearColor;
@@ -182,6 +198,16 @@ export class SceneManager {
     this.currentBloomStrength = 1.2; // Immediate spike
     this.targetBloomStrength = this.baseBloomStrength; // Decay back to base
     this.bloomPass.strength = this.currentBloomStrength;
+  }
+
+  /**
+   * Drop a bloom spike and an ADS zoom at once
+   */
+  public resetView(): void {
+    this.currentBloomStrength = this.targetBloomStrength = this.baseBloomStrength;
+    this.bloomPass.strength = this.baseBloomStrength;
+    this.currentFOV = this.targetFOV = this.camera.fov = this.baseFOV;
+    this.camera.updateProjectionMatrix();
   }
 
   /**
@@ -263,6 +289,9 @@ export class SceneManager {
     this.bloomPass.dispose();
     this.composer.dispose();
     this.renderer.dispose();
+    // Browsers keep only 16 contexts and free an unused one late. This canvas
+    // belongs to this game alone, so nothing else can lose its picture.
+    this.renderer.forceContextLoss();
     this.container.removeChild(this.renderer.domElement);
   }
 

@@ -8,7 +8,8 @@ A fast-paced 3D first-person shooter built for the browser with explosive rocket
 
 - **Rocket Launcher Combat** — Fire explosive rockets with blast radius damage and inverse-square falloff physics
 - **Limb Damage System** — Enemies take localized damage with limb severance, blood effects, and gibs
-- **Enemy AI** — Ranged enemies with line-of-sight detection, pathfinding, and return fire
+- **Enemy AI** — Ranged enemies that spot you by line of sight, close in, and shoot back
+- **Bullet Time** — Time slows to a crawl while you stay still
 - **Rocket Jumping** — Use explosion knockback to launch yourself across the arena
 - **ADS (Aim Down Sights)** — Right-click for precision aiming with zoom
 - **Christmas Mode** — Toggle a holiday theme with elves, gingerbread men, nutcrackers, and a snowy arena
@@ -18,14 +19,16 @@ A fast-paced 3D first-person shooter built for the browser with explosive rocket
 
 | Action | Key |
 |--------|-----|
-| Move | WASD |
+| Move | WASD or arrow keys |
 | Look | Mouse |
 | Shoot | Left Click |
 | Aim Down Sights | Right Click |
 | Jump | Space |
-| Sprint | Shift |
+| Pause | Esc |
 
 ## Getting Started
+
+You need Node.js 22.15 or newer.
 
 ```bash
 # Install dependencies
@@ -33,6 +36,9 @@ npm install
 
 # Run development server
 npm run dev
+
+# Run the tests
+npm test
 ```
 
 Open [http://localhost:3000](http://localhost:3000) to play.

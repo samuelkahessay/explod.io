@@ -10,7 +10,8 @@
     "build": "next build",
     "build_and_start": "next build && next start",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --import ./tests/register.mjs --test \"tests/*.test.ts\""
   },
   "dependencies": {
     "next": "16.5.3",

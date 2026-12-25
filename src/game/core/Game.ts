@@ -167,7 +167,7 @@ export class Game {
     this.aiSystem = new EnemyAISystem(this.sceneManager.scene, theme);
 
     // Create particle/effect systems
-    this.screenShake = new ScreenShakeSystem(this.sceneManager.camera);
+    this.screenShake = new ScreenShakeSystem(this.sceneManager.shakeOffset);
     this.sparkParticles = new ParticleSystem(this.sceneManager.scene, 500, {
       size: 0.15,
       blending: THREE.AdditiveBlending,
@@ -222,7 +222,7 @@ export class Game {
     // Populate spatial hash with static arena collidables (except floor which is global)
     for (const obj of collidables) {
       if (obj.userData.type !== 'floor') {
-        this.spatialHash.insert(obj, 2); // Use radius of 2 for static objects
+        this.spatialHash.insert(obj);
       }
     }
 
@@ -235,6 +235,8 @@ export class Game {
       projectile.reset(position, direction, config, collidables);
       return projectile;
     };
+    this.player.weapon.getTargets = () =>
+      this.enemies.filter((enemy) => enemy.isActive).map((enemy) => enemy.mesh);
 
     // Setup game loop
     this.gameLoop.addUpdateCallback(this.update.bind(this));
@@ -1000,6 +1002,11 @@ export class Game {
     // Reset player
     this.player.reset();
 
+    // Clear what the last frame before the death left on the screen
+    this.screenShake.stopShake();
+    this.sceneManager.resetView();
+    this.currentTimeScale = this.gameLoop.timeScale = this.NORMAL_TIME_SCALE;
+
     // Reset state
     this.state = {
       isRunning: false,
@@ -1011,6 +1018,7 @@ export class Game {
       adsProgress: 0,
     };
     this.stateEmitTimer = 0;
+    this.spawnTimer = 0;
 
     // Spawn initial enemies
     for (let i = 0; i < 3; i++) {
@@ -1048,6 +1056,7 @@ export class Game {
     this.bloodSystem.destroy();
 
     this.aiSystem.dispose();
+    this.player.dispose();
     this.sceneManager.dispose();
     this.inputManager.dispose();
   }
