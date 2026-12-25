@@ -67,6 +67,16 @@ test('a rocket into a wall in front pushes the player back a few steps', () => {
   game.dispose();
 });
 
+test('a thrown player cannot jump before they land', () => {
+  const { game, player } = page.newGame();
+  for (const [behind, blastHeight] of [[2, 0], [5, 0], [2, EYE], [4, EYE]]) {
+    const thrown = flight(player, behind, 1 / 60, idle, blastHeight);
+    const jumping = flight(player, behind, 1 / 60, { ...idle, jump: true }, blastHeight);
+    assert.deepEqual(jumping, thrown, `rocket ${behind} m behind, ${blastHeight} m up`);
+  }
+  game.dispose();
+});
+
 test('a thrown player steers at walking speed and stands still after landing', () => {
   const { game, player } = page.newGame();
   player.setCollidables([]);

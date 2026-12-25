@@ -190,11 +190,7 @@ export class Player extends Entity implements IDamageable {
     this.velocity.x += force.x * GAME_CONFIG.PLAYER.KNOCKBACK_SIDEWAYS;
     this.velocity.z += force.z * GAME_CONFIG.PLAYER.KNOCKBACK_SIDEWAYS;
     this.launched = true;
-
-    // If significant upward force and on ground, allow air control
-    if (force.y > 5) {
-      this.canJump = false; // In the air from knockback
-    }
+    this.canJump = false; // until they land
   }
 
   public isDead(): boolean {
