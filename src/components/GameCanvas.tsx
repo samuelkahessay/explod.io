@@ -171,7 +171,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
 
   if (initFailed) {
     return (
-      <div className="flex h-screen flex-col items-center justify-center gap-4 bg-black p-6 text-center text-white">
+      <div className="flex h-dvh flex-col items-center justify-center gap-4 bg-black p-6 text-center text-white">
         <p role="alert" className="text-xl">The game could not start. Use a desktop browser with WebGL 2 enabled.</p>
         <Link href="/" className="underline">Back to home</Link>
       </div>
@@ -181,7 +181,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
   // Show loading while theme loads
   if (theme === null) {
     return (
-      <div className="relative w-full h-screen bg-black flex items-center justify-center">
+      <div className="relative w-full h-dvh bg-black flex items-center justify-center">
         <div className="text-center">
           <div className="w-16 h-16 border-4 border-red-500 border-t-transparent rounded-full animate-spin mb-4 mx-auto" />
           <p className="text-white text-xl">Loading...</p>
@@ -192,7 +192,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
 
   return (
     <div
-      className="relative w-full h-screen bg-black"
+      className="relative w-full h-dvh bg-black"
       onPointerDownCapture={(event) => { lastPointerRef.current = event.pointerType; }}
     >
       <div

@@ -26,7 +26,7 @@ export default function Home() {
   const isChristmas = theme === 'CHRISTMAS';
 
   return (
-    <div className={`min-h-screen flex items-center justify-center ${
+    <div className={`p-safe min-h-dvh flex items-center justify-center ${
       isChristmas
         ? 'bg-gradient-to-b from-[#0a1628] to-[#1a0a0a]'
         : 'bg-gradient-to-b from-gray-900 to-black'
