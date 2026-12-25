@@ -146,7 +146,10 @@ export class SceneManager {
     }
 
     // The weapon casts no shadows. Keep the world shadow map for this pass.
-    const { renderer, camera } = this;
+    // A background color makes Three.js clear even with every autoClear flag off,
+    // which WebGL reports as an empty clear on each frame.
+    const { renderer, camera, scene } = this;
+    const { background } = scene;
     const { autoClear, autoClearColor, autoClearDepth, autoClearStencil } = renderer;
     const shadowAutoUpdate = renderer.shadowMap.autoUpdate;
     camera.layers.set(LAYER_WEAPON);
@@ -155,10 +158,12 @@ export class SceneManager {
     renderer.autoClearColor = false;
     renderer.autoClearDepth = false;
     renderer.autoClearStencil = false;
+    scene.background = null;
     try {
       renderer.clearDepth();
-      renderer.render(this.scene, camera);
+      renderer.render(scene, camera);
     } finally {
+      scene.background = background;
       renderer.shadowMap.autoUpdate = shadowAutoUpdate;
       renderer.autoClear = autoClear;
       renderer.autoClearColor = autoClearColor;
