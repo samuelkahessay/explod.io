@@ -13,6 +13,10 @@ export class SceneManager {
   public camera: THREE.PerspectiveCamera;
   public renderer: THREE.WebGLRenderer;
 
+  // Moves the picture of the world, but neither the camera nor the weapon
+  public readonly shakeOffset = new THREE.Vector3();
+  private readonly eyeScratch = new THREE.Vector3();
+
   // Post-processing
   private composer: EffectComposer;
   private bloomPass: FusedBloomPass;
@@ -143,11 +147,14 @@ export class SceneManager {
 
     this.renderer.info.reset();
     this.camera.layers.set(LAYER_DEFAULT);
+    this.eyeScratch.copy(this.camera.position);
+    this.camera.position.add(this.shakeOffset);
     if (this.usePostProcessing) {
       this.composer.render();
     } else {
       this.renderer.render(this.scene, this.camera);
     }
+    this.camera.position.copy(this.eyeScratch);
 
     // The weapon casts no shadows. Keep the world shadow map for this pass.
     // A background color makes Three.js clear even with every autoClear flag off,

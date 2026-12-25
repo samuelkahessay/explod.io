@@ -6,7 +6,7 @@ for (const theme of ['DEFAULT', 'CHRISTMAS'] as const) {
   test(`leaving the game gives back its listeners and its WebGL context, ${theme}`, () => {
     const page = openPage();
     for (let visit = 1; visit <= 3; visit++) {
-      const game = page.newGame(theme);
+      const { game } = page.newGame(theme);
       page.lock();
       game.start();
       page.advance(0.2);
@@ -20,8 +20,8 @@ for (const theme of ['DEFAULT', 'CHRISTMAS'] as const) {
 
 test('a second game survives the end of the first one, as in a double mount', () => {
   const page = openPage();
-  page.newGame().dispose();
-  const game = page.newGame();
+  page.newGame().game.dispose();
+  const { game } = page.newGame();
   page.lock();
   game.start();
   page.advance(0.2);

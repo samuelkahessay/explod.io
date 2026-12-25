@@ -167,7 +167,7 @@ export class Game {
     this.aiSystem = new EnemyAISystem(this.sceneManager.scene, theme);
 
     // Create particle/effect systems
-    this.screenShake = new ScreenShakeSystem(this.sceneManager.camera);
+    this.screenShake = new ScreenShakeSystem(this.sceneManager.shakeOffset);
     this.sparkParticles = new ParticleSystem(this.sceneManager.scene, 500, {
       size: 0.15,
       blending: THREE.AdditiveBlending,

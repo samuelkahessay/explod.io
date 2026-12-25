@@ -1,21 +1,24 @@
 import * as THREE from 'three';
 
 export class ScreenShakeSystem {
-  private camera: THREE.Camera;
+  private offset: THREE.Vector3;
   private shakeIntensity: number = 0;
   private shakeDuration: number = 0;
   private shakeElapsed: number = 0;
-  private originalOffset: THREE.Vector3 = new THREE.Vector3();
-  private currentOffset: THREE.Vector3 = new THREE.Vector3();
   private isShaking: boolean = false;
 
   // Configuration
   private readonly DECAY_RATE = 4; // How fast shake decays
   private readonly MAX_INTENSITY = 1.5; // Maximum shake intensity
   private readonly FREQUENCY = 25; // Oscillation frequency
+  private readonly DISTANCE = 0.4; // Meters at an intensity of 1
 
-  constructor(camera: THREE.Camera) {
-    this.camera = camera;
+  /**
+   * @param offset - Where to put the shake. Not the camera, which is also the
+   * position and the aim of the player.
+   */
+  constructor(offset: THREE.Vector3) {
+    this.offset = offset;
   }
 
   /**
@@ -97,22 +100,7 @@ export class ScreenShakeSystem {
         Math.sin(time * 5.1 + 3) * 0.2) *
       currentIntensity;
 
-    // Apply slight rotation shake as well
-    const rotationX = Math.sin(time * 1.7) * currentIntensity * 0.01;
-    const rotationZ = Math.sin(time * 2.1 + 1.5) * currentIntensity * 0.01;
-
-    // Store current offset for removal
-    this.currentOffset.set(offsetX, offsetY, 0);
-
-    // Apply to camera (we add offset rather than set position to preserve movement)
-    this.camera.position.x += offsetX * deltaTime * 10;
-    this.camera.position.y += offsetY * deltaTime * 10;
-
-    // Apply subtle rotation
-    if (this.camera instanceof THREE.PerspectiveCamera) {
-      this.camera.rotation.x += rotationX * deltaTime;
-      this.camera.rotation.z += rotationZ * deltaTime;
-    }
+    this.offset.set(offsetX, offsetY, 0).multiplyScalar(this.DISTANCE);
   }
 
   /**
@@ -123,7 +111,7 @@ export class ScreenShakeSystem {
     this.shakeIntensity = 0;
     this.shakeDuration = 0;
     this.shakeElapsed = 0;
-    this.currentOffset.set(0, 0, 0);
+    this.offset.set(0, 0, 0);
   }
 
   /**

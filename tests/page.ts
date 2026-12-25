@@ -2,6 +2,8 @@
 // pointer lock, a clock that only moves when a test advances it, and a WebGL
 // context that accepts every call and draws nothing.
 import { Game } from '@/game/core/Game';
+import type { SceneManager } from '@/game/core/SceneManager';
+import type { Player } from '@/game/entities/Player';
 import type { ThemeType } from '@/config/themeConfig';
 
 type Listener = EventListenerOrEventListenerObject | null;
@@ -116,7 +118,8 @@ export function openPage() {
     newGame: (theme: ThemeType = 'DEFAULT') => {
       const game = new Game(container as unknown as HTMLElement, theme);
       game.init();
-      return game;
+      const { player, sceneManager } = game as unknown as { player: Player; sceneManager: SceneManager };
+      return { game, player, sceneManager };
     },
     advance: (seconds: number, fps = 60) => {
       for (let i = 0; i < Math.round(seconds * fps); i++) {
