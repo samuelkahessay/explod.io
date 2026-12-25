@@ -15,13 +15,13 @@ const page = openPage();
 const start = new THREE.Vector3(-15, EYE, -8); // 20 m of open floor along +z
 
 /**
- * Set off a rocket on the floor behind the feet and follow the player until they
- * land. No reset, so anything a landing leaves behind changes the next flight.
+ * Set off a rocket behind the player, on the floor or higher, and follow them until
+ * they land. No reset, so anything a landing leaves behind changes the next flight.
  */
-function flight(player: Player, behind: number, step: number, input = idle) {
+function flight(player: Player, behind: number, step: number, input = idle, blastHeight = 0) {
   player.camera.position.copy(start);
   player.position.copy(start);
-  const blast = new THREE.Vector3(start.x, 0, start.z - behind);
+  const blast = new THREE.Vector3(start.x, blastHeight, start.z - behind);
   DamageSystem.calculateBlastDamageWithLimbs(blast, BLAST_RADIUS, PROJECTILE_DAMAGE, [], player, []);
   let height = 0;
   let seconds = 0;
@@ -44,7 +44,7 @@ test('a rocket behind the feet throws the player the same way at any frame rate'
       assert.ok(most <= least * 1.05, `${part} from ${behind} m: ${values.map((v) => v.toFixed(2))}`);
     }
     const { distance } = flights[0];
-    if (behind >= 1 && behind <= 3) assert.ok(distance > 4, `${distance} m from ${behind} m`);
+    if (behind >= 1 && behind <= 3) assert.ok(distance > 2, `${distance} m from ${behind} m`);
   }
   game.dispose();
 });
@@ -56,6 +56,14 @@ test('a rocket straight down lifts the player 4.1 m and nowhere else', () => {
     assert.ok(Math.abs(height - 4.1) < 0.05, `${height} m at ${name}`);
     assert.ok(Math.abs(distance) < 1e-9);
   }
+  game.dispose();
+});
+
+test('a rocket into a wall in front pushes the player back a few steps', () => {
+  const { game, player } = page.newGame();
+  // Fired from the hip at a wall 2 m away, it goes off a little below the eyes
+  const { distance } = flight(player, 2, 1 / 60, idle, 1.47);
+  assert.ok(distance > 1 && distance < 4, `${distance} m`);
   game.dispose();
 });
 

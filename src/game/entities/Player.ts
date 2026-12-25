@@ -186,8 +186,9 @@ export class Player extends Entity implements IDamageable {
   }
 
   public applyKnockback(force: THREE.Vector3): void {
-    // Add knockback to velocity
-    this.velocity.add(force);
+    this.velocity.y += force.y;
+    this.velocity.x += force.x * GAME_CONFIG.PLAYER.KNOCKBACK_SIDEWAYS;
+    this.velocity.z += force.z * GAME_CONFIG.PLAYER.KNOCKBACK_SIDEWAYS;
     this.launched = true;
 
     // If significant upward force and on ground, allow air control
