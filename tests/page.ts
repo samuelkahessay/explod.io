@@ -3,6 +3,7 @@
 // context that accepts every call and draws nothing.
 import { Game } from '@/game/core/Game';
 import type { SceneManager } from '@/game/core/SceneManager';
+import type { HumanoidEnemy } from '@/game/entities/HumanoidEnemy';
 import type { Player } from '@/game/entities/Player';
 import type { ThemeType } from '@/config/themeConfig';
 
@@ -118,8 +119,12 @@ export function openPage() {
     newGame: (theme: ThemeType = 'DEFAULT') => {
       const game = new Game(container as unknown as HTMLElement, theme);
       game.init();
-      const { player, sceneManager } = game as unknown as { player: Player; sceneManager: SceneManager };
-      return { game, player, sceneManager };
+      const { player, sceneManager, enemies } = game as unknown as {
+        player: Player;
+        sceneManager: SceneManager;
+        enemies: HumanoidEnemy[];
+      };
+      return { game, player, sceneManager, enemies };
     },
     advance: (seconds: number, fps = 60) => {
       for (let i = 0; i < Math.round(seconds * fps); i++) {

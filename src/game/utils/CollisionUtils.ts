@@ -13,13 +13,14 @@ export class CollisionUtils {
     origin: THREE.Vector3,
     direction: THREE.Vector3,
     objects: THREE.Object3D[],
-    maxDistance: number = Infinity
+    maxDistance: number = Infinity,
+    recursive: boolean = false
   ): CollisionResult {
     this.directionScratch.copy(direction).normalize();
     this.raycaster.set(origin, this.directionScratch);
     this.raycaster.far = maxDistance;
 
-    const intersects = this.raycaster.intersectObjects(objects, false);
+    const intersects = this.raycaster.intersectObjects(objects, recursive);
 
     if (intersects.length > 0) {
       const hit = intersects[0];

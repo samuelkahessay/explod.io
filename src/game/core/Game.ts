@@ -235,6 +235,8 @@ export class Game {
       projectile.reset(position, direction, config, collidables);
       return projectile;
     };
+    this.player.weapon.getTargets = () =>
+      this.enemies.filter((enemy) => enemy.isActive).map((enemy) => enemy.mesh);
 
     // Setup game loop
     this.gameLoop.addUpdateCallback(this.update.bind(this));

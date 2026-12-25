@@ -16,6 +16,9 @@ export class RocketLauncher {
   // Optional callback to get muzzle position from weapon view model
   public getMuzzlePosition: (() => THREE.Vector3) | null = null;
 
+  // Optional callback to get the enemies a rocket can hit
+  public getTargets: () => THREE.Object3D[] = () => [];
+
   // Optional callback to acquire projectile from pool (performance optimization)
   public acquireProjectile: ((
     scene: THREE.Scene,
@@ -72,10 +75,11 @@ export class RocketLauncher {
       position = this.camera.position.clone().add(direction.clone().multiplyScalar(1));
     }
 
-    // Up close the barrel reaches into the wall. Launch from the eye instead,
-    // so the rocket still meets the near face.
+    // Up close the barrel reaches into a wall or an enemy. Launch from the eye
+    // instead, so the rocket still meets the near side.
     const toMuzzle = position.clone().sub(this.camera.position);
-    if (CollisionUtils.raycast(this.camera.position, toMuzzle, this.collidables, toMuzzle.length()).hit) {
+    const inReach = [...this.collidables, ...this.getTargets()];
+    if (CollisionUtils.raycast(this.camera.position, toMuzzle, inReach, toMuzzle.length(), true).hit) {
       position.copy(this.camera.position);
     }
 
