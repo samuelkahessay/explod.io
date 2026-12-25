@@ -268,6 +268,7 @@ export class Player extends Entity implements IDamageable {
   }
 
   public dispose(): void {
+    this.controls.dispose();
     this.weaponViewModel.dispose();
   }
 }

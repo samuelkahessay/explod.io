@@ -1049,6 +1049,7 @@ export class Game {
     this.bloodSystem.destroy();
 
     this.aiSystem.dispose();
+    this.player.dispose();
     this.sceneManager.dispose();
     this.inputManager.dispose();
   }

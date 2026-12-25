@@ -272,6 +272,9 @@ export class SceneManager {
     this.bloomPass.dispose();
     this.composer.dispose();
     this.renderer.dispose();
+    // Browsers keep only 16 contexts and free an unused one late. This canvas
+    // belongs to this game alone, so nothing else can lose its picture.
+    this.renderer.forceContextLoss();
     this.container.removeChild(this.renderer.domElement);
   }
 
