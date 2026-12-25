@@ -75,12 +75,17 @@ export class RocketLauncher {
       position = this.camera.position.clone().add(direction.clone().multiplyScalar(1));
     }
 
-    // Up close the barrel reaches into a wall or an enemy. Launch from the eye
-    // instead, so the rocket still meets the near side.
-    const toMuzzle = position.clone().sub(this.camera.position);
-    const inReach = [...this.collidables, ...this.getTargets()];
-    if (CollisionUtils.raycast(this.camera.position, toMuzzle, inReach, toMuzzle.length(), true).hit) {
-      position.copy(this.camera.position);
+    // Up close the barrel reaches into a wall or an enemy, or past the arm in the
+    // crosshair. Launch from the eye instead, so the rocket still meets the near side.
+    const eye = this.camera.position;
+    const toMuzzle = position.clone().sub(eye);
+    const reach = toMuzzle.length();
+    const targets = this.getTargets();
+    if (
+      CollisionUtils.raycast(eye, toMuzzle, [...this.collidables, ...targets], reach, true).hit ||
+      CollisionUtils.raycast(eye, direction, targets, reach, true).hit
+    ) {
+      position.copy(eye);
     }
 
     // Create projectile (use pool if available, otherwise create new)
