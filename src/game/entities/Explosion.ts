@@ -297,7 +297,6 @@ export class Explosion extends Entity {
 
     if (progress >= 1) {
       this.isActive = false;
-      this.destroy();
       return;
     }
 
