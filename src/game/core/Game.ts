@@ -222,7 +222,7 @@ export class Game {
     // Populate spatial hash with static arena collidables (except floor which is global)
     for (const obj of collidables) {
       if (obj.userData.type !== 'floor') {
-        this.spatialHash.insert(obj, 2); // Use radius of 2 for static objects
+        this.spatialHash.insert(obj);
       }
     }
 
