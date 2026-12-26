@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three';
 import { GAME_CONFIG } from '@/config/gameConfig';
+import { HumanoidEnemy } from '@/game/entities/HumanoidEnemy';
 import type { Projectile } from '@/game/entities/Projectile';
+import { LimbType } from '@/game/types/LimbTypes';
 import { SpatialHash } from '@/game/utils/SpatialHash';
 import { RocketLauncher } from '@/game/weapons/RocketLauncher';
 import { openPage } from './page';
@@ -52,6 +54,7 @@ test('a rocket hits an enemy who stands closer than the end of the barrel', () =
     page.lock();
     game.start();
     player.camera.position.set(6, player.position.y, 10); // open floor
+    player.camera.rotation.set(0, 0, 0); // along -z
     page.send('mousemove', { movementX: 0, movementY: 100 }); // from the eyes to the chest
     const [enemy] = enemies;
     enemy.position.set(6, 0, 10 - distance);
@@ -63,5 +66,31 @@ test('a rocket hits an enemy who stands closer than the end of the barrel', () =
     page.advance(0.1);
     assert.ok(enemy.health < 50, `${distance} m: ${enemy.health} health left`);
     game.dispose();
+  }
+});
+
+test('a rocket hits the arm in the crosshair, however close', () => {
+  const page = openPage();
+  // The arms of a nutcracker are at eye level. A rocket that starts beside one meets nothing behind it.
+  const still = { health: 100, speed: 0, damage: 0, attackRange: 0, detectionRange: 0, fireRate: 0 };
+  for (const arm of [LimbType.LEFT_ARM, LimbType.RIGHT_ARM]) {
+    for (const distance of [0.8, 1.1, 1.4]) {
+      const { game, player, sceneManager, enemies } = page.newGame('CHRISTMAS');
+      page.lock();
+      game.start();
+      player.camera.position.set(6, player.position.y, 10); // open floor
+      const at = new THREE.Vector3(6, 0, 10 - distance);
+      const enemy = new HumanoidEnemy(sceneManager.scene, at, still, 'CHRISTMAS', 'NUTCRACKER');
+      enemies.push(enemy);
+      page.advance(1 / 60);
+      player.camera.lookAt(enemy.limbs.get(arm)!.mesh.getWorldPosition(new THREE.Vector3()));
+      page.advance(1 / 60);
+
+      page.send('mousedown', { button: 0 });
+      page.send('mouseup', { button: 0 });
+      page.advance(0.1);
+      assert.ok(enemy.health < 100, `${arm} at ${distance} m: ${enemy.health} health left`);
+      game.dispose();
+    }
   }
 });

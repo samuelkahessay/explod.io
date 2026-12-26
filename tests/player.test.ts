@@ -21,6 +21,7 @@ function spawn(at: [number, number, number], ...obstacles: THREE.Mesh[]) {
   const player = new Player(new THREE.Scene(), new THREE.PerspectiveCamera(), element as unknown as HTMLElement);
   player.setCollidables(obstacles);
   player.camera.position.set(...at);
+  player.camera.rotation.set(0, 0, 0);
   return player;
 }
 
