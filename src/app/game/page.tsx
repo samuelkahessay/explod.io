@@ -2,6 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 
 // Dynamic import to avoid SSR issues with Three.js
 const GameCanvas = dynamic(() => import('../../components/GameCanvas'), {
@@ -16,21 +17,16 @@ const GameCanvas = dynamic(() => import('../../components/GameCanvas'), {
   ),
 });
 
-export default function GamePage() {
-  const handleGameOver = (_score: number) => {
-    // Game over handler — hook into analytics or leaderboard here
-  };
+function Session() {
+  const daily = useSearchParams().get('mode') === 'daily';
+  return <GameCanvas key={daily ? 'daily' : 'solo'} daily={daily} />;
+}
 
+export default function GamePage() {
   return (
     <main className="w-full h-dvh overflow-hidden">
-      <Suspense
-        fallback={
-          <div className="w-full h-dvh flex items-center justify-center bg-gray-900">
-            <p className="text-white">Loading...</p>
-          </div>
-        }
-      >
-        <GameCanvas onGameOver={handleGameOver} />
+      <Suspense fallback={<div className="grid h-dvh place-items-center">Loading game...</div>}>
+        <Session />
       </Suspense>
     </main>
   );

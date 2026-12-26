@@ -25,21 +25,29 @@ export class EnemyProjectile extends Entity {
     direction: THREE.Vector3,
     collidables: THREE.Object3D[],
     playerPosition: THREE.Vector3,
-    theme: ThemeType = 'DEFAULT'
+    theme: ThemeType = 'DEFAULT',
+    attack = { damage: GAME_CONFIG.ENEMY.DAMAGE, heavy: false }
   ) {
     super(scene, position);
     this.theme = theme;
     this.velocity = new THREE.Vector3()
       .copy(direction)
       .normalize()
-      .multiplyScalar(GAME_CONFIG.ENEMY.PROJECTILE_SPEED);
-    this.damage = GAME_CONFIG.ENEMY.DAMAGE;
+      .multiplyScalar(GAME_CONFIG.ENEMY.PROJECTILE_SPEED * (attack.heavy ? 0.8 : 1));
+    this.damage = attack.damage;
     this.lifetime = 3; // 3 second lifetime
     this.collidables = collidables;
     this.playerPosition = playerPosition;
 
     this.raycaster = new THREE.Raycaster();
     this.mesh = this.createMesh();
+    if (attack.heavy) {
+      this.mesh.scale.setScalar(1.8);
+      this.mesh.add(new THREE.Mesh(
+        new THREE.SphereGeometry(0.14, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xff5b17, toneMapped: false })
+      ));
+    }
     this.addToScene();
   }
 
@@ -214,7 +222,7 @@ export class EnemyProjectile extends Entity {
     }
 
     // Check for collision with player
-    const playerHit = this.checkPlayerCollision(deltaTime);
+    const playerHit = this.checkPlayerCollision();
     if (playerHit) {
       this.isActive = false;
       return { hit: true, hitPlayer: true };
@@ -255,10 +263,10 @@ export class EnemyProjectile extends Entity {
     return { hit: false };
   }
 
-  private checkPlayerCollision(deltaTime: number): boolean {
+  private checkPlayerCollision(): boolean {
     // Simple sphere collision with player
     const playerRadius = GAME_CONFIG.PLAYER.RADIUS;
-    const projectileRadius = 0.1;
+    const projectileRadius = 0.1 * this.mesh.scale.x;
     const distance = this.position.distanceTo(this.playerPosition);
 
     return distance < playerRadius + projectileRadius;

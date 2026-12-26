@@ -2,15 +2,16 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { GAME_CONFIG } from '@/config/gameConfig';
+import { defaultControls, touchLayout, type ControlSettings } from '@/utils/controls';
 import type { Game } from '../game/core/Game';
 import type { TouchControl, TouchView } from '../game/core/TouchInput';
 
 interface TouchControlsProps {
   game: React.RefObject<Game | null>;
   onPause: () => void;
+  settings?: ControlSettings;
 }
 
-const RING = GAME_CONFIG.TOUCH.STICK_RADIUS;
 const AT_REST: TouchView = { stick: null, fire: false, jump: false, aim: false };
 
 const ICONS = {
@@ -35,13 +36,17 @@ const controlAt = (element: Element | null) =>
   element?.closest<HTMLElement>('[data-control]')?.dataset.control as TouchControl | undefined;
 
 /** Everything the thumbs need during a round. It covers the screen and keeps every touch from the browser. */
-const TouchControls: React.FC<TouchControlsProps> = ({ game, onPause }) => {
+const TouchControls: React.FC<TouchControlsProps> = ({ game, onPause, settings = defaultControls }) => {
   const rootRef = useRef<HTMLDivElement>(null);
+  const safeRef = useRef<HTMLDivElement>(null);
+  const [area, setArea] = useState({ width: 320, height: 480, left: 0, top: 0 });
+  const layout = touchLayout(area.width, area.height, settings);
   const [view, setView] = useState(AT_REST);
 
   useEffect(() => {
     const root = rootRef.current;
-    if (!root) return;
+    const safe = safeRef.current;
+    if (!root || !safe) return;
 
     // Safari's Back gesture and text selection start with a touchstart that
     // nobody prevents, and React only listens to it passively
@@ -50,11 +55,12 @@ const TouchControls: React.FC<TouchControlsProps> = ({ game, onPause }) => {
 
     // Nothing is where it was after the phone turns or folds
     const resized = new ResizeObserver(() => {
+      setArea(safe.getBoundingClientRect());
       const touch = game.current?.touch;
       touch?.releaseAll();
       if (touch) setView(touch.view);
     });
-    resized.observe(root);
+    resized.observe(safe);
 
     return () => {
       root.removeEventListener('touchstart', keep);
@@ -87,21 +93,33 @@ const TouchControls: React.FC<TouchControlsProps> = ({ game, onPause }) => {
     setView(touch.view);
   };
 
-  const button = (control: 'fire' | 'jump' | 'aim', name: string, look: string, idle = 'bg-black/55') => (
+  const button = (control: 'fire' | 'jump' | 'aim', name: string) => (
     <button
       type="button"
       data-control={control}
       aria-label={name}
       aria-pressed={control === 'aim' ? view.aim : undefined}
-      className={`pointer-events-auto absolute flex items-center justify-center rounded-full border-2 border-white/80 ${look} ${
-        view[control] ? 'bg-white/85 text-black' : `${idle} text-white`
+      style={layout[control]}
+      className={`pointer-events-auto absolute flex flex-col items-center justify-center rounded-full border-2 border-white/65 shadow-md ${
+        view[control] ? 'bg-[#faf7ef] text-[#202125]'
+          : control === 'fire' ? 'bg-[#ff642e]/95 text-[#17181b]' : 'bg-[#202125]/80 text-[#faf7ef]'
       }`}
     >
       <Icon name={control} />
+      <span className="pointer-events-none text-[9px] leading-none font-black uppercase">{name}</span>
     </button>
   );
 
   const { stick } = view;
+  const { radius } = layout.stick;
+  const scale = radius / GAME_CONFIG.TOUCH.STICK_RADIUS;
+  const start = settings.leftHanded ? area.width * 0.55 : 0;
+  const left = stick
+    ? Math.max(start, Math.min(stick.center.x - area.left - radius, start + area.width * 0.45 - 2 * radius))
+    : layout.stick.left;
+  const bottom = stick
+    ? Math.max(0, Math.min(area.height - (stick.center.y - area.top) - radius, area.height - 64 - 2 * radius))
+    : layout.stick.bottom;
   return (
     <div
       ref={rootRef}
@@ -113,38 +131,25 @@ const TouchControls: React.FC<TouchControlsProps> = ({ game, onPause }) => {
       className="absolute inset-0 touch-none select-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none]"
     >
       <div data-control="look" className="absolute inset-0" />
-      <div data-control="stick" className="absolute inset-y-0 left-0 w-[45%]" />
+      <div data-control="stick" className={`absolute inset-y-0 w-[45%] ${settings.leftHanded ? 'right-0' : 'left-0'}`} />
 
-      {/* The stick appears under the thumb, but always whole */}
-      <div
-        className={`pointer-events-none absolute rounded-full border-2 border-white/80 bg-black/30 ${stick ? '' : 'opacity-50'}`}
-        style={{
-          width: 2 * RING,
-          height: 2 * RING,
-          margin: -RING,
-          left: stick
-            ? `clamp(${RING}px + env(safe-area-inset-left), ${stick.center.x}px, 100% - ${RING}px)`
-            : `calc(${RING + 20}px + env(safe-area-inset-left))`,
-          top: stick
-            ? `clamp(${RING}px + env(safe-area-inset-top), ${stick.center.y}px, 100% - ${RING}px - env(safe-area-inset-bottom))`
-            : `calc(100% - ${RING + 28}px - env(safe-area-inset-bottom))`,
-        }}
-      >
+      <div ref={safeRef} className="inset-safe pointer-events-none absolute">
         <div
-          className="absolute top-1/2 left-1/2 h-12 w-12 rounded-full bg-white/75"
-          style={{
-            margin: -24,
-            transform: stick
-              ? `translate(${stick.thumb.x - stick.center.x}px, ${stick.thumb.y - stick.center.y}px)`
-              : undefined,
-          }}
-        />
-      </div>
-
-      <div className="inset-safe pointer-events-none absolute">
-        {button('fire', 'Fire', 'right-6 bottom-6 h-22 w-22', 'bg-red-700/75')}
-        {button('jump', 'Jump', 'right-30 bottom-5 h-16 w-16')}
-        {button('aim', 'Aim', 'right-6 bottom-31 h-14 w-14')}
+          className={`absolute grid place-items-center rounded-full border-2 border-white/65 bg-[#202125]/55 ${stick ? '' : 'opacity-65'}`}
+          style={{ width: radius * 2, height: radius * 2, left, bottom }}
+        >
+          <div
+            className="aspect-square w-[42%] rounded-full bg-[#faf7ef]/85"
+            style={{
+              transform: stick
+                ? `translate(${(stick.thumb.x - stick.center.x) * scale}px, ${(stick.thumb.y - stick.center.y) * scale}px)`
+                : undefined,
+            }}
+          />
+        </div>
+        {button('fire', 'Fire')}
+        {button('jump', 'Jump')}
+        {button('aim', 'Aim')}
         <button
           type="button"
           aria-label="Pause"

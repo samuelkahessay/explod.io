@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { setVertexColor } from '../utils/setVertexColor';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Entity } from './Entity';
-import { IDamageable, EnemyConfig } from '../types/GameTypes';
+import { IDamageable, EnemyConfig, EnemyRole } from '../types/GameTypes';
 import {
   LimbType,
   LimbState,
@@ -31,9 +31,13 @@ export class HumanoidEnemy extends Entity implements IDamageable {
   public speed: number;
   public baseSpeed: number;
 
-  private config: EnemyConfig;
+  public readonly config: EnemyConfig;
+  public readonly role: EnemyRole;
+  private readonly armored: boolean;
   private targetPosition: THREE.Vector3 | null = null;
+  private seekCoverEdge = false;
   private fireCooldown: number = 0;
+  private charge: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial> | null = null;
 
   // Bounding box for collision
   public boundingBox: THREE.Box3;
@@ -110,7 +114,6 @@ export class HumanoidEnemy extends Entity implements IDamageable {
   private readonly COLLISION_RADIUS = 0.5;
 
   // Theme and enemy type
-  private theme: ThemeType = 'DEFAULT';
   private christmasEnemyType: ChristmasEnemyType | null = null;
   private enemyScale: number = 1.0;
 
@@ -119,17 +122,15 @@ export class HumanoidEnemy extends Entity implements IDamageable {
     position: THREE.Vector3,
     config: EnemyConfig,
     theme: ThemeType = 'DEFAULT',
-    christmasEnemyType: ChristmasEnemyType | null = null
+    role: EnemyRole | null = null
   ) {
     super(scene, position);
     this.config = config;
-    this.theme = theme;
-    this.christmasEnemyType = christmasEnemyType;
-
-    // Set scale based on Christmas enemy type
-    if (christmasEnemyType) {
-      this.enemyScale = CHRISTMAS_ENEMIES[christmasEnemyType].scale;
-    }
+    this.role = role ?? 'GINGERBREAD';
+    this.armored = this.role === 'NUTCRACKER' || this.role === 'BOSS';
+    const model = this.role === 'BOSS' ? 'NUTCRACKER' : this.role;
+    this.christmasEnemyType = theme === 'CHRISTMAS' ? model : null;
+    this.enemyScale = this.role === 'BOSS' ? 1.85 : CHRISTMAS_ENEMIES[model].scale;
 
     this.health = config.health;
     this.maxHealth = config.health;
@@ -152,9 +153,9 @@ export class HumanoidEnemy extends Entity implements IDamageable {
     });
 
     // Create gun and attach to right arm
-    this.gun = this.createGun();
     const rightArm = this.limbs.get(LimbType.RIGHT_ARM);
-    if (rightArm) {
+    if (rightArm && this.role !== 'ELF') {
+      this.gun = this.createGun();
       this.gun.position.set(0, -0.25, 0.2);
       rightArm.mesh.add(this.gun);
     }
@@ -173,7 +174,16 @@ export class HumanoidEnemy extends Entity implements IDamageable {
       }
     }
 
-    // Apply scale for Christmas enemy types
+    if (head && this.role === 'BOSS') {
+      const crown = new THREE.Mesh(
+        new THREE.TorusGeometry(0.33, 0.045, 6, 12),
+        new THREE.MeshBasicMaterial({ color: 0xffca24 })
+      );
+      crown.rotation.x = Math.PI / 2;
+      crown.position.y = 0.6;
+      head.mesh.add(crown);
+    }
+
     if (this.enemyScale !== 1.0) {
       this.limbMeshes.scale.setScalar(this.enemyScale);
     }
@@ -230,11 +240,16 @@ export class HumanoidEnemy extends Entity implements IDamageable {
       mesh.add(hitbox);
     }
 
+    // A regular head or torso can break before the enemy's health runs out.
+    // Armored enemies need their vital parts to survive more than one rocket.
+    const vital = type === LimbType.HEAD || type === LimbType.TORSO;
+    const health = !this.armored ? LIMB_HEALTH[type]
+      : vital ? this.maxHealth : this.maxHealth * 0.35;
     return {
       type,
       state: LimbState.ATTACHED,
-      health: LIMB_HEALTH[type],
-      maxHealth: LIMB_HEALTH[type],
+      health,
+      maxHealth: health,
       mesh,
       attachmentPoint: LIMB_ATTACHMENT_POINTS[type].clone(),
       boundingBox: new THREE.Box3().setFromObject(mesh),
@@ -267,7 +282,24 @@ export class HumanoidEnemy extends Entity implements IDamageable {
       gunGroup.add(barrel);
     }
 
+    if (this.armored) {
+      this.charge = new THREE.Mesh(
+        new THREE.SphereGeometry(0.3, 12, 8),
+        new THREE.MeshBasicMaterial({ color: 0xff3300, toneMapped: false })
+      );
+      this.charge.visible = false;
+      this.charge.position.z = 0.36;
+      this.charge.raycast = () => {}; // The warning is not a hitbox.
+      gunGroup.add(this.charge);
+    }
     return gunGroup;
+  }
+
+  public setCharge(progress: number): void {
+    if (!this.charge) return;
+    this.charge.visible = progress > 0;
+    this.charge.scale.setScalar(0.45 + progress);
+    this.charge.material.color.setRGB(1, 0.04 + progress * 0.8, 0.01);
   }
 
   private addColoredParts(
@@ -324,7 +356,7 @@ export class HumanoidEnemy extends Entity implements IDamageable {
       if (type === LimbType.HEAD) {
         return 0xe0e0e0; // Chrome silver head
       } else if (type === LimbType.TORSO) {
-        return 0xc0d0e0; // Bright steel blue torso
+        return { ELF: 0x59ef85, GINGERBREAD: 0x42bfff, NUTCRACKER: 0xf34b25, BOSS: 0xffb300 }[this.role];
       } else {
         return 0xd0e0f0; // Polished aluminum limbs
       }
@@ -483,7 +515,7 @@ export class HumanoidEnemy extends Entity implements IDamageable {
       const distanceToTarget = this.position.distanceTo(this.targetPosition);
 
       // Move toward target if outside attack range
-      if (distanceToTarget > this.config.attackRange) {
+      if (this.seekCoverEdge || distanceToTarget > this.config.attackRange) {
         isMoving = true;
         const direction = this.scratchDirection
           .subVectors(this.targetPosition, this.position)
@@ -713,7 +745,7 @@ export class HumanoidEnemy extends Entity implements IDamageable {
 
     // Check for severance conditions
     const shouldSever =
-      actualDamage >= DISMEMBERMENT_CONFIG.severThreshold || limb.health <= 0;
+      (!this.armored && actualDamage >= DISMEMBERMENT_CONFIG.severThreshold) || limb.health <= 0;
 
     let severed = false;
     let killed = false;
@@ -787,10 +819,8 @@ export class HumanoidEnemy extends Entity implements IDamageable {
         this.handleLegLoss();
         break;
       case LimbType.LEFT_ARM:
-        this.handleArmLoss('left');
-        break;
       case LimbType.RIGHT_ARM:
-        this.handleArmLoss('right');
+        this.handleArmLoss();
         break;
       case LimbType.HEAD:
         // Instant death handled in takeLimbDamage
@@ -815,7 +845,7 @@ export class HumanoidEnemy extends Entity implements IDamageable {
     }
   }
 
-  private handleArmLoss(side: 'left' | 'right'): void {
+  private handleArmLoss(): void {
     const leftArm = this.limbs.get(LimbType.LEFT_ARM);
     const rightArm = this.limbs.get(LimbType.RIGHT_ARM);
 
@@ -1216,8 +1246,9 @@ export class HumanoidEnemy extends Entity implements IDamageable {
     return this.health <= 0;
   }
 
-  public setTarget(position: THREE.Vector3): void {
-    this.targetPosition = position.clone();
+  public setTarget(position: THREE.Vector3, behindCover = false): void {
+    this.targetPosition = position;
+    this.seekCoverEdge = behindCover;
   }
 
   public setCollidables(collidables: THREE.Object3D[]): void {
@@ -1225,7 +1256,7 @@ export class HumanoidEnemy extends Entity implements IDamageable {
   }
 
   public canFire(): boolean {
-    return this.canShoot && this.fireCooldown <= 0;
+    return (this.canShoot || this.role === 'ELF') && this.fireCooldown <= 0;
   }
 
   public fire(): void {
@@ -1246,11 +1277,11 @@ export class HumanoidEnemy extends Entity implements IDamageable {
     return this.position.clone().add(new THREE.Vector3(0, 0.9, 0));
   }
 
-  public getFireDirection(): THREE.Vector3 {
-    if (!this.targetPosition) return new THREE.Vector3(0, 0, 1);
+  public getFireDirection(target = this.targetPosition): THREE.Vector3 {
+    if (!target) return new THREE.Vector3(0, 0, 1);
 
     const direction = new THREE.Vector3()
-      .subVectors(this.targetPosition, this.getFirePosition())
+      .subVectors(target, this.getFirePosition())
       .normalize();
 
     // Apply accuracy penalty if using off-hand

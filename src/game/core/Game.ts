@@ -6,6 +6,7 @@ import { TouchInput } from './TouchInput';
 import { QualitySteps } from './QualitySteps';
 import { Player } from '../entities/Player';
 import { HumanoidEnemy } from '../entities/HumanoidEnemy';
+import { HealthPickup } from '../entities/HealthPickup';
 import { Projectile } from '../entities/Projectile';
 import { Explosion } from '../entities/Explosion';
 import { ScorchMark } from '../entities/ScorchMark';
@@ -21,12 +22,18 @@ import { DebrisSystem } from '../particles/DebrisSystem';
 import { SmokeSystem } from '../particles/SmokeSystem';
 import { SnowSystem } from '../particles/SnowSystem';
 import { DustPuff } from '../particles/DustPuff';
-import { GameState, EnemyConfig } from '../types/GameTypes';
+import { GameState, EnemyRole, GameOptions } from '../types/GameTypes';
+import { enemyConfig, seededRandom, waveRoster } from '../systems/Waves';
+import { SoloRun } from '../systems/SoloRun';
+import { assistShot } from '../systems/AimAssist';
+import { CollisionUtils } from '../utils/CollisionUtils';
 import { LimbType, LimbState } from '../types/LimbTypes';
 import { GAME_CONFIG } from '@/config/gameConfig';
-import { ThemeType, getRandomChristmasEnemyType, CHRISTMAS_ENEMIES, ChristmasEnemyType } from '@/config/themeConfig';
+import { ThemeType } from '@/config/themeConfig';
 import { ObjectPool } from '../utils/ObjectPool';
 import { SpatialHash } from '../utils/SpatialHash';
+
+export type { GameOptions } from '../types/GameTypes';
 
 export interface PerfStats {
   fps: number;
@@ -93,19 +100,17 @@ export class Game {
   // Theme
   private theme: ThemeType;
 
-  private state: GameState = {
-    isRunning: false,
-    isPaused: false,
-    score: 0,
-    playerHealth: GAME_CONFIG.PLAYER.HEALTH,
-    enemiesKilled: 0,
-    timeElapsed: 0,
-    adsProgress: 0,
-  };
+  public readonly options: Readonly<GameOptions>;
+  public aimAssist = true;
+  public get sensitivity(): number { return this.player.controls.pointerSpeed; }
+  public set sensitivity(value: number) { this.player.controls.pointerSpeed = value; }
 
-  // Spawn timer
-  private spawnTimer: number = 0;
-  private readonly SPAWN_INTERVAL = GAME_CONFIG.ENEMY.SPAWN_INTERVAL;
+  private run = new SoloRun();
+  private get state() { return this.run.state; }
+  private random: () => number;
+  private pending: EnemyRole[] = [];
+  private spawnTimer = 0;
+  private readonly pickups: HealthPickup[] = [];
 
   // UI/state update throttling (avoid 60fps React rerenders)
   private stateEmitTimer: number = 0;
@@ -155,7 +160,9 @@ export class Game {
     }
   };
 
-  constructor(container: HTMLElement, theme: ThemeType = 'DEFAULT') {
+  constructor(container: HTMLElement, theme: ThemeType = 'DEFAULT', options: GameOptions = {}) {
+    this.options = { ...options };
+    this.random = seededRandom(options.seed);
     this.theme = theme;
 
     this.sceneManager = new SceneManager(container, theme);
@@ -168,11 +175,12 @@ export class Game {
       this.sceneManager.scene,
       this.sceneManager.camera,
       container,
-      theme
+      theme,
+      options.skin
     );
 
     // Create arena with theme
-    this.arena = new Arena(this.sceneManager.scene, theme);
+    this.arena = new Arena(this.sceneManager.scene, theme, options.arena);
 
     // Setup lighting
     new Lighting(this.sceneManager.scene);
@@ -202,7 +210,7 @@ export class Game {
     );
 
     this.explosionPool = new ObjectPool<Explosion>(
-      () => new Explosion(this.sceneManager.scene, this.theme),
+      () => Explosion.pooled(this.sceneManager.scene, this.theme, options.blast),
       (e) => e.deactivate(),
       10, // Pre-allocate 10 explosions
       20  // Max 20 pooled
@@ -245,6 +253,10 @@ export class Game {
 
     // Set up projectile pool acquisition callback
     this.player.weapon.acquireProjectile = (scene, position, direction, config, collidables) => {
+      if (this.withTouch && this.aimAssist) {
+        assistShot(this.player.camera.position, position, direction, this.enemies, collidables);
+      }
+      this.state.shots++;
       const projectile = this.projectilePool.acquire();
       projectile.reset(position, direction, config, collidables);
       return projectile;
@@ -276,10 +288,7 @@ export class Game {
     // Perf/quality shortcuts (P: post-processing, L: shadows, [/]: pixel ratio cap)
     window.addEventListener('keydown', this.onPerfKeyDown);
 
-    // Spawn initial enemies
-    for (let i = 0; i < 3; i++) {
-      this.spawnEnemy();
-    }
+    this.startWave();
   }
 
   /** Start, resume or retry, whichever comes next. */
@@ -340,15 +349,18 @@ export class Game {
     // Apply time scale to game loop
     this.gameLoop.timeScale = this.currentTimeScale;
 
-    this.state.timeElapsed += deltaTime;
+    this.state.timeScale = Math.round(this.currentTimeScale * 1e6) / 1e6;
+    this.run.advance(deltaTime, unscaledDelta);
 
     // Process input
     const input = this.inputManager.getInputState();
+    input.lookX *= this.sensitivity;
+    input.lookY *= this.sensitivity;
     this.player.processInput(input);
 
     // Update player
-    this.player.update(deltaTime);
-    this.state.playerHealth = this.player.health;
+    this.player.update(deltaTime, unscaledDelta);
+    this.state.cooldown = this.player.weapon.getCooldownPercent();
 
     // Update FOV based on ADS state
     const targetFOV = this.player.getIsAiming()
@@ -396,20 +408,20 @@ export class Game {
     // Clean up dead enemies
     this.cleanupDeadEnemies();
 
-    // Spawn enemies
-    this.spawnTimer += deltaTime;
-    if (
-      this.spawnTimer >= this.SPAWN_INTERVAL &&
-      this.enemies.length < GAME_CONFIG.ENEMY.MAX_ENEMIES
-    ) {
-      this.spawnEnemy();
-      this.spawnTimer = 0;
+    this.updatePickups(deltaTime);
+    if (this.player.health < this.state.playerHealth) {
+      const from = this.aiSystem.incoming;
+      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.player.camera.quaternion);
+      this.state.damageAngle = from
+        ? Math.atan2(from.dot(right), from.x * right.z - from.z * right.x)
+        : null;
     }
-
-    // Check game over
+    this.state.playerHealth = this.player.health;
     if (this.player.isDead()) {
       this.gameOver();
+      return;
     }
+    this.updateWaves(deltaTime, unscaledDelta);
 
     // Update UI state (throttled; use unscaled delta so bullet time doesn't slow UI refresh)
     this.stateEmitTimer += unscaledDelta;
@@ -423,7 +435,7 @@ export class Game {
     // Force matrix world update for all enemies before collision checks
     // This ensures raycasting uses current world positions, not stale matrices
     for (const enemy of this.enemies) {
-      if (enemy.isActive) {
+      if (enemy.isActive && !enemy.isDead()) {
         enemy.mesh.updateMatrixWorld(true);
       }
     }
@@ -439,7 +451,7 @@ export class Game {
       this.nearbyEnemiesScratch.length = 0;
       const maxEnemyDistSq = 10 * 10;
       for (const enemy of this.enemies) {
-        if (!enemy.isActive) continue;
+        if (!enemy.isActive || enemy.isDead()) continue;
         if (enemy.position.distanceToSquared(projectile.position) < maxEnemyDistSq) {
           this.nearbyEnemiesScratch.push(enemy.mesh);
         }
@@ -464,12 +476,13 @@ export class Game {
         const explosionPos = result.point || projectile.position.clone();
 
         // Check if we hit an enemy (don't create scorch marks on enemies)
-        const hitEnemy = result.object && this.isEnemyMesh(result.object);
+        const hitEnemy = result.object && this.enemyForMesh(result.object);
         this.createExplosion(
           explosionPos,
           projectile.config,
           hitEnemy ? undefined : result.normal,
-          hitEnemy ? undefined : result.object
+          hitEnemy ? undefined : result.object,
+          hitEnemy
         );
 
         // Mark for release to pool
@@ -487,7 +500,8 @@ export class Game {
     position: THREE.Vector3,
     config: { blastRadius: number; damage: number },
     normal?: THREE.Vector3,
-    hitObject?: THREE.Object3D
+    hitObject?: THREE.Object3D,
+    directTarget?: HumanoidEnemy
   ): void {
     // Visual explosion with particle systems (from pool)
     const explosion = this.explosionPool.acquire();
@@ -525,7 +539,7 @@ export class Game {
         );
         this.dustPuffs.push(dustPuff);
       }
-    } else if (position.y < 2) {
+    } else if (!directTarget && position.y < 2) {
       // Fallback for explosions without normal (e.g., timeout)
       const scorchPos = position.clone();
       scorchPos.y = 0;
@@ -556,7 +570,8 @@ export class Game {
     // Trigger bloom spike
     this.sceneManager.triggerExplosionBloom();
 
-    // Apply damage with limb-specific targeting
+    // Sample before the blast can launch the player. Standing on a crate is grounded.
+    const airborne = this.player.velocity.y !== 0 && this.player.position.y > GAME_CONFIG.PLAYER.HEIGHT;
     const damageResult = DamageSystem.calculateBlastDamageWithLimbs(
       position,
       config.blastRadius,
@@ -566,23 +581,7 @@ export class Game {
       this.sceneManager.getCollidableObjects()
     );
 
-    // Handle enemy deaths and limb damage
-    damageResult.enemiesHit.forEach(({ enemy }) => {
-      if (enemy.isDead()) {
-        this.state.score += GAME_CONFIG.SCORING.ENEMY_KILL;
-        this.state.enemiesKilled++;
-      }
-    });
-
-    // Check for severed limbs and emit additional blood
-    damageResult.limbDamage.forEach(({ limbResults }) => {
-      limbResults.forEach((result) => {
-        if (result.severed) {
-          // Extra score for dismemberment
-          this.state.score += 25;
-        }
-      });
-    });
+    this.run.recordBlast(damageResult, directTarget, airborne);
   }
 
   private updateExplosions(deltaTime: number): void {
@@ -690,18 +689,28 @@ export class Game {
     return Math.max(0.3, minDistance * 0.85);
   }
 
-  private isEnemyMesh(object: THREE.Object3D): boolean {
-    // Check if the object or any of its parents is an enemy mesh
-    let current: THREE.Object3D | null = object;
-    while (current) {
-      for (const enemy of this.enemies) {
-        if (enemy.mesh === current) {
-          return true;
-        }
-      }
-      current = current.parent;
+  private enemyForMesh(object: THREE.Object3D): HumanoidEnemy | undefined {
+    for (let current: THREE.Object3D | null = object; current; current = current.parent) {
+      if (current.userData.type === 'enemy') return this.enemies.find(enemy => enemy.mesh === current);
     }
-    return false;
+  }
+
+  private updatePickups(deltaTime: number): void {
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const pickup = this.pickups[i];
+      pickup.update(deltaTime);
+      if (pickup.isActive) {
+        if (this.player.isDead() || this.player.health >= this.player.maxHealth) continue;
+        if (this.player.position.distanceToSquared(pickup.position) > 2.1 ** 2) continue;
+        if (!CollisionUtils.hasLineOfSight(this.player.position, pickup.position,
+          this.sceneManager.getCollidableObjects())) continue;
+        const healed = Math.min(15, this.player.maxHealth - this.player.health);
+        this.player.health += healed;
+        this.run.collect(healed);
+      }
+      pickup.destroy();
+      this.pickups.splice(i, 1);
+    }
   }
 
   private cleanupDeadEnemies(): void {
@@ -729,6 +738,8 @@ export class Game {
           this.bloodSystem.emitSpray(enemy.position.clone().add(new THREE.Vector3(0, 1, 0)), 50);
         }
 
+        this.pickups.push(new HealthPickup(this.sceneManager.scene, enemy.position));
+        if (enemy.role === 'BOSS') this.state.boss = false;
         this.aiSystem.removeEnemy(enemy.id);
         enemy.destroy();
         this.enemies.splice(i, 1);
@@ -741,34 +752,33 @@ export class Game {
   private readonly MIN_SPAWN_DISTANCE_FROM_ENEMIES = 3;
   private readonly MAX_SPAWN_ATTEMPTS = 20;
 
-  private spawnEnemy(): void {
-    // Determine enemy type and config based on theme
-    let christmasEnemyType: ChristmasEnemyType | null = null;
-    let config: EnemyConfig;
+  private startWave(): void {
+    this.pending = waveRoster(this.state.wave, this.options.seed);
+    this.spawnTimer = 0;
+    for (let i = 0; i < 3; i++) this.spawnEnemy();
+  }
 
-    if (this.theme === 'CHRISTMAS') {
-      christmasEnemyType = getRandomChristmasEnemyType();
-      const enemyConfig = CHRISTMAS_ENEMIES[christmasEnemyType];
-
-      config = {
-        health: GAME_CONFIG.ENEMY.HEALTH * enemyConfig.healthMultiplier,
-        speed: GAME_CONFIG.ENEMY.SPEED * enemyConfig.speedMultiplier,
-        damage: GAME_CONFIG.ENEMY.DAMAGE,
-        attackRange: GAME_CONFIG.ENEMY.ATTACK_RANGE,
-        detectionRange: GAME_CONFIG.ENEMY.DETECTION_RANGE,
-        fireRate: GAME_CONFIG.ENEMY.FIRE_RATE,
-      };
-    } else {
-      config = {
-        health: GAME_CONFIG.ENEMY.HEALTH,
-        speed: GAME_CONFIG.ENEMY.SPEED,
-        damage: GAME_CONFIG.ENEMY.DAMAGE,
-        attackRange: GAME_CONFIG.ENEMY.ATTACK_RANGE,
-        detectionRange: GAME_CONFIG.ENEMY.DETECTION_RANGE,
-        fireRate: GAME_CONFIG.ENEMY.FIRE_RATE,
-      };
+  private updateWaves(deltaTime: number, unscaledDelta: number): void {
+    if (this.pending.length === 0 && this.enemies.length > 0) return;
+    const spawnDelta = this.enemies.length ? deltaTime : unscaledDelta;
+    this.spawnTimer += spawnDelta;
+    if (!this.pending.length) {
+      if (this.spawnTimer >= 2) {
+        this.state.wave++;
+        this.startWave();
+      }
+      return;
     }
 
+    const { SPAWN_INTERVAL, MAX_ENEMIES } = GAME_CONFIG.ENEMY;
+    const interval = this.enemies.length ? Math.max(1.5, SPAWN_INTERVAL - (this.state.wave - 1) * 0.5) : 0.6;
+    if (this.spawnTimer >= interval && this.enemies.length < MAX_ENEMIES) {
+      this.spawnEnemy();
+      this.spawnTimer = 0;
+    }
+  }
+
+  private spawnEnemy(): void {
     const arenaSize = GAME_CONFIG.ARENA.SIZE;
     let position: THREE.Vector3 | null = null;
 
@@ -787,7 +797,11 @@ export class Game {
       return;
     }
 
-    const enemy = new HumanoidEnemy(this.sceneManager.scene, position, config, this.theme, christmasEnemyType);
+    const role = this.pending.shift();
+    if (!role) return;
+    const config = enemyConfig(role, this.state.wave);
+    const enemy = new HumanoidEnemy(this.sceneManager.scene, position, config, this.theme, role);
+    if (role === 'BOSS') this.state.boss = true;
 
     // Set up callbacks for limb events
     enemy.onLimbSevered = (limbType, worldPos, explosionCenter, mesh) => {
@@ -803,30 +817,11 @@ export class Game {
   }
 
   private getRandomEdgePosition(arenaSize: number): THREE.Vector3 {
-    const side = Math.floor(Math.random() * 4);
-    let x = 0,
-      z = 0;
-
-    switch (side) {
-      case 0:
-        x = -arenaSize / 2 + 3;
-        z = Math.random() * (arenaSize - 6) - (arenaSize / 2 - 3);
-        break;
-      case 1:
-        x = arenaSize / 2 - 3;
-        z = Math.random() * (arenaSize - 6) - (arenaSize / 2 - 3);
-        break;
-      case 2:
-        z = -arenaSize / 2 + 3;
-        x = Math.random() * (arenaSize - 6) - (arenaSize / 2 - 3);
-        break;
-      case 3:
-        z = arenaSize / 2 - 3;
-        x = Math.random() * (arenaSize - 6) - (arenaSize / 2 - 3);
-        break;
-    }
-
-    return new THREE.Vector3(x, 0, z);
+    const edge = arenaSize / 2 - 3;
+    const side = Math.floor(this.random() * 4);
+    const along = (this.random() * 2 - 1) * edge;
+    const across = side % 2 ? edge : -edge;
+    return side < 2 ? new THREE.Vector3(across, 0, along) : new THREE.Vector3(along, 0, across);
   }
 
   private rebuildStaticBlockerBounds(): void {
@@ -981,6 +976,8 @@ export class Game {
   }
 
   private updateState(): void {
+    const boss = this.state.boss && this.enemies.find(enemy => enemy.role === 'BOSS');
+    this.state.bossHealth = boss ? Math.ceil(100 * boss.health / boss.maxHealth) : 0;
     if (this.onStateUpdate) {
       this.onStateUpdate({ ...this.state });
     }
@@ -1016,9 +1013,14 @@ export class Game {
   }
 
   public restart(): void {
+    this.gameLoop.stop();
+    this.touch.releaseAll();
+
     // Clear enemies
     this.enemies.forEach((e) => e.destroy());
-    this.enemies = [];
+    this.enemies.length = 0;
+    this.pickups.forEach(pickup => pickup.destroy());
+    this.pickups.length = 0;
 
     // Release all pooled objects back to pools
     this.projectilePool.releaseAll();
@@ -1059,23 +1061,10 @@ export class Game {
     this.sceneManager.resetView();
     this.currentTimeScale = this.gameLoop.timeScale = this.NORMAL_TIME_SCALE;
 
-    // Reset state
-    this.state = {
-      isRunning: false,
-      isPaused: false,
-      score: 0,
-      playerHealth: GAME_CONFIG.PLAYER.HEALTH,
-      enemiesKilled: 0,
-      timeElapsed: 0,
-      adsProgress: 0,
-    };
+    this.run = new SoloRun();
     this.stateEmitTimer = 0;
-    this.spawnTimer = 0;
-
-    // Spawn initial enemies
-    for (let i = 0; i < 3; i++) {
-      this.spawnEnemy();
-    }
+    this.random = seededRandom(this.options.seed);
+    this.startWave();
 
     this.updateState();
   }
@@ -1090,6 +1079,7 @@ export class Game {
 
     // Clean up non-pooled entities
     this.enemies.forEach((e) => e.destroy());
+    this.pickups.forEach(pickup => pickup.destroy());
     this.scorchMarks.forEach((s) => s.dispose());
     this.dustPuffs.forEach((d) => d.dispose());
 

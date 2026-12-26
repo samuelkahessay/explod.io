@@ -1,3 +1,4 @@
+import type { ArenaId } from '@/config/loadout';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GAME_CONFIG } from '@/config/gameConfig';
@@ -32,7 +33,7 @@ export class Arena {
     visible: false,
   });
 
-  constructor(scene: THREE.Scene, theme: ThemeType = 'DEFAULT') {
+  constructor(scene: THREE.Scene, theme: ThemeType = 'DEFAULT', private readonly arena: ArenaId = 'yard') {
     this.scene = scene;
     this.theme = theme;
   }
@@ -147,7 +148,7 @@ export class Arena {
     // - Cover walls: 1 wide x 3.5 tall x 4 deep (hide behind)
     // - Jump platforms: 4 wide x 0.8 tall x 4 deep (jump on top)
     // Note: Player jump height is ~1.07 units (v²/2g = 8²/60), so 0.8 allows comfortable landing
-    const obstacleData = [
+    const yard = [
       // Cover walls (tall, thin)
       { x: 10, z: 5, width: 1, height: 3.5, depth: 4 },
       { x: -8, z: -6, width: 1, height: 3.5, depth: 4 },
@@ -162,6 +163,9 @@ export class Arena {
       { x: 12, z: 12, width: 4, height: 0.8, depth: 4 },
     ];
 
+    const obstacleData = this.arena === 'yard' ? yard : this.alternateCover();
+    if (this.arena === 'crossfire') obstacleMaterial.color.setHex(0x70deee);
+    if (this.arena === 'spire') obstacleMaterial.color.setHex(0xf4a1eb);
     const visualGeometries: THREE.BufferGeometry[] = [];
 
     obstacleData.forEach((data) => {
@@ -186,6 +190,29 @@ export class Arena {
       obstaclesMesh.receiveShadow = true;
       this.scene.add(obstaclesMesh);
     }
+  }
+
+  private alternateCover() {
+    const blocks = [];
+    for (const x of [-1, 1]) {
+      for (const z of [-1, 1]) {
+        if (this.arena === 'crossfire') {
+          blocks.push(
+            { x: x * 10, z: z * 5, width: 5, height: 2.5, depth: 1 },
+            { x: x * 4, z: z * 12, width: 1, height: 3, depth: 5 },
+            { x: x * 5, z: z * 4, width: 3, height: 0.8, depth: 3 },
+          );
+        } else {
+          blocks.push(
+            { x: x * 9, z: z * 9, width: 4, height: 3.4, depth: 4 },
+            { x: x * 10, z: z * 4, width: 4, height: 1.9, depth: 3 },
+            { x: x * 6, z: z * 3, width: 3, height: 0.95, depth: 3 },
+            { x: x * 3, z: z * 11, width: 2.5, height: 2.8, depth: 3 },
+          );
+        }
+      }
+    }
+    return blocks;
   }
 
   private createChristmasDecorations(): void {

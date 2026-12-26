@@ -1,3 +1,4 @@
+import { blastColors, type Blast } from '@/config/loadout';
 import * as THREE from 'three';
 import { Entity } from './Entity';
 import { ParticleSystem } from '../particles/ParticleSystem';
@@ -35,6 +36,10 @@ export class Explosion extends Entity {
   // Pool tracking
   private initialized: boolean = false;
 
+  static pooled(scene: THREE.Scene, theme: ThemeType, blast: Blast = 'classic') {
+    return new Explosion(scene, theme, undefined, undefined, 2, undefined, blast);
+  }
+
   constructor(
     scene: THREE.Scene,
     theme: ThemeType = 'DEFAULT',
@@ -45,7 +50,8 @@ export class Explosion extends Entity {
       sparks?: ParticleSystem;
       debris?: DebrisSystem;
       smoke?: SmokeSystem;
-    }
+    },
+    private readonly blast: Blast = 'classic'
   ) {
     super(scene, position || new THREE.Vector3());
     this.theme = theme;
@@ -176,7 +182,7 @@ export class Explosion extends Entity {
 
     // === FIREBALL (multi-layer expanding spheres) ===
     this.fireball = new THREE.Group();
-    const fireballColors = themeColors.explosion.fireball;
+    const fireballColors = this.blast === 'classic' ? themeColors.explosion.fireball : blastColors[this.blast];
     fireballColors.forEach((color, i) => {
       const geometry = new THREE.SphereGeometry(1, 16, 16);
       const material = new THREE.MeshBasicMaterial({
@@ -194,7 +200,7 @@ export class Explosion extends Entity {
     // === SHOCKWAVE (expanding ring on ground) ===
     const shockwaveGeometry = new THREE.RingGeometry(0.5, 1, 48);
     const shockwaveMaterial = new THREE.MeshBasicMaterial({
-      color: themeColors.explosion.shockwave,
+      color: this.blast === 'classic' ? themeColors.explosion.shockwave : fireballColors[1],
       transparent: true,
       opacity: 0.7,
       side: THREE.DoubleSide,
@@ -234,7 +240,9 @@ export class Explosion extends Entity {
 
       // Pick random color from debris colors for Christmas (red, green, gold, silver shards)
       let sparkColor: THREE.Color;
-      if (isChristmas) {
+      if (this.blast !== 'classic') {
+        sparkColor = new THREE.Color(blastColors[this.blast][i % 4]);
+      } else if (isChristmas) {
         const debrisColors = themeColors.explosion.debris;
         const colorHex = debrisColors[Math.floor(Math.random() * debrisColors.length)];
         sparkColor = new THREE.Color(colorHex);
@@ -360,7 +368,8 @@ export class Explosion extends Entity {
     // Color transition
     const hue = 0.12 - lightProgress * 0.1; // Yellow (0.12) to red (0.02)
     const lightColor = new THREE.Color().setHSL(hue, 1, 0.5);
-    this.light.color.copy(lightColor);
+    if (this.blast === 'classic') this.light.color.copy(lightColor);
+    else this.light.color.setHex(blastColors[this.blast][2]);
 
     // Flicker light
     if (this.flickerLight && this.elapsed < 0.8) {

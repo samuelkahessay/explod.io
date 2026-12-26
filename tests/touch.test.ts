@@ -286,3 +286,16 @@ for (const [name, end] of Object.entries(ends)) {
     assert.equal(shots, 1);
   });
 }
+
+for (const fps of [30, 60, 120]) {
+  test('a stationary player fires both taps a second apart at ' + fps + ' fps', () => {
+    for (let tap = 0; tap < 2; tap++) {
+      touch.down(1, 'fire', 800, 300);
+      page.advance(0.1, fps);
+      touch.up(1);
+      page.advance(0.9, fps);
+    }
+    assert.equal(shots, 2);
+    near(speedOfTime(), 0.05);
+  });
+}

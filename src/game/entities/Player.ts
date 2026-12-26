@@ -1,3 +1,4 @@
+import type { Skin } from '@/config/loadout';
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { Entity } from './Entity';
@@ -60,7 +61,8 @@ export class Player extends Entity implements IDamageable {
     scene: THREE.Scene,
     camera: THREE.PerspectiveCamera,
     domElement: HTMLElement,
-    theme: ThemeType = 'DEFAULT'
+    theme: ThemeType = 'DEFAULT',
+    skin: Skin = 'classic'
   ) {
     super(scene, SPAWN_POSITION);
     this.camera = camera;
@@ -69,7 +71,7 @@ export class Player extends Entity implements IDamageable {
     this.controls = new PointerLockControls(camera, domElement);
     this.mesh = this.createMesh();
     this.weapon = new RocketLauncher(scene, camera);
-    this.weaponViewModel = new WeaponViewModel(scene, camera, theme);
+    this.weaponViewModel = new WeaponViewModel(scene, camera, theme, skin);
 
     // Connect weapon to get muzzle position from view model
     this.weapon.getMuzzlePosition = () => this.weaponViewModel.getMuzzlePosition();
@@ -93,7 +95,7 @@ export class Player extends Entity implements IDamageable {
     }
   }
 
-  public update(deltaTime: number): void {
+  public update(deltaTime: number, realSeconds = deltaTime): void {
     // Apply gravity
     this.velocity.y -= this.GRAVITY * deltaTime;
 
@@ -141,7 +143,7 @@ export class Player extends Entity implements IDamageable {
     this.camera.position.z = Math.max(-bounds, Math.min(bounds, this.camera.position.z));
 
     // Update weapon
-    this.weapon.update(deltaTime);
+    this.weapon.update(realSeconds);
 
     // Update weapon view model
     const isMoving = this.moveDirection.lengthSq() > 0;

@@ -1,7 +1,7 @@
 // A page for Node's test runner, just real enough to run the whole game: events,
 // pointer lock, a clock that only moves when a test advances it, and a WebGL
 // context that accepts every call and draws nothing.
-import { Game } from '@/game/core/Game';
+import { Game, type GameOptions } from '@/game/core/Game';
 import type { SceneManager } from '@/game/core/SceneManager';
 import type { HumanoidEnemy } from '@/game/entities/HumanoidEnemy';
 import type { Player } from '@/game/entities/Player';
@@ -136,8 +136,8 @@ export function openPage({ pointerLock = true } = {}) {
       ...[...observers].map(() => 'size'),
     ],
     contexts,
-    newGame: (theme: ThemeType = 'DEFAULT') => {
-      const game = new Game(container as unknown as HTMLElement, theme);
+    newGame: (theme: ThemeType = 'DEFAULT', options: GameOptions = {}) => {
+      const game = new Game(container as unknown as HTMLElement, theme, options);
       game.init();
       const { player, sceneManager, enemies } = game as unknown as {
         player: Player;

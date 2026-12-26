@@ -5,7 +5,13 @@ import Link from 'next/link';
 import { Game, type PerfStats } from '../game/core/Game';
 import { GameState } from '../game/types/GameTypes';
 import { GAME_CONFIG } from '@/config/gameConfig';
-import { ThemeType } from '@/config/themeConfig';
+import { arenas } from '@/config/loadout';
+import { dailyChallenge, loadProfile, recordRun, saveProfile } from '@/utils/progress';
+import { loadControls, saveControls, type ControlSettings } from '@/utils/controls';
+import { ShareScore } from './Scoreboard';
+import ControlSettingsPanel from './ControlSettingsPanel';
+import CombatFeedback from './CombatFeedback';
+import { unlockAudio } from '@/utils/cues';
 import { getTheme } from '@/utils/settings';
 import HUD from './HUD';
 import Crosshair from './Crosshair';
@@ -14,14 +20,27 @@ import PerfOverlay from './PerfOverlay';
 import TouchControls from './TouchControls';
 import TouchHUD from './TouchHUD';
 
-interface GameCanvasProps {
-  onGameOver?: (score: number) => void;
-}
-
 const prefersTouch = () =>
   window.matchMedia('(pointer: coarse)').matches || !('requestPointerLock' in Element.prototype);
 
-const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
+const GameCanvas = ({ daily }: { daily: boolean }) => {
+  const [session] = useState(() => {
+    const profile = loadProfile();
+    const challenge = daily ? dailyChallenge() : undefined;
+    return {
+      theme: challenge?.theme ?? getTheme(),
+      daily: challenge?.daily,
+      seed: challenge?.seed,
+      arena: challenge?.arena ?? profile.arena,
+      skin: profile.skin,
+      blast: profile.blast,
+    };
+  });
+  const { theme } = session;
+  const [settings, setSettings] = useState(loadControls);
+  const [report, setReport] = useState<ReturnType<typeof recordRun> | null>(null);
+  const [saved, setSaved] = useState(true);
+  const [showStats, setShowStats] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const gameRef = useRef<Game | null>(null);
   const showGameOverRef = useRef(false);
@@ -40,7 +59,6 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [isTouch, setIsTouch] = useState(prefersTouch);
   const [showGameOver, setShowGameOver] = useState(false);
-  const [theme, setTheme] = useState<ThemeType | null>(null);
   const [perfStats, setPerfStats] = useState<PerfStats | null>(null);
   const [initFailed, setInitFailed] = useState(false);
   const [pointerLockFailed, setPointerLockFailed] = useState(false);
@@ -55,6 +73,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
     setPointerLockFailed(false);
     showGameOverRef.current = false;
     setShowGameOver(false);
+    setReport(null);
     game.begin(withTouch);
     setIsPlaying(true);
   }, []);
@@ -65,29 +84,18 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
     setIsPlaying(false);
   }, []);
 
-  // Load theme on mount - must complete before game initializes
-  useEffect(() => {
-    const id = window.setTimeout(() => {
-      setTheme(getTheme());
-    }, 0);
-    return () => window.clearTimeout(id);
-  }, []);
-
-  const isChristmas = theme === 'CHRISTMAS';
-
   // Keep ref in sync with state
   useEffect(() => {
     showGameOverRef.current = showGameOver;
   }, [showGameOver]);
 
-  // Initialize game - wait for theme to load from localStorage
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || theme === null) return;
+    if (!container) return;
 
     let game: Game;
     try {
-      game = new Game(container, theme);
+      game = new Game(container, theme, session);
     } catch (error) {
       console.error('Could not initialize Explod.io', error);
       const failure = window.setTimeout(() => setInitFailed(true), 0);
@@ -104,9 +112,9 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
         setShowGameOver(true);
         showGameOverRef.current = true;
         setIsPlaying(false);
-        if (onGameOver) {
-          onGameOver(newState.score);
-        }
+        const result = recordRun(loadProfile(), newState, session.arena, session.daily);
+        setSaved(saveProfile(result.profile));
+        setReport(result);
       }
     };
 
@@ -131,7 +139,20 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
       game.onStateUpdate = null;
       game.dispose();
     };
-  }, [begin, halt, handleLockError, onGameOver, theme]);
+  }, [begin, halt, handleLockError, session, theme]);
+
+  useEffect(() => {
+    const game = gameRef.current;
+    if (!game) return;
+    game.aimAssist = settings.aimAssist;
+    game.sensitivity = settings.sensitivity;
+  }, [settings]);
+
+  const changeSettings = (value: ControlSettings) => {
+    setSettings(value);
+    saveControls(value);
+    if (value.sound) unlockAudio();
+  };
 
   useEffect(() => {
     const game = gameRef.current;
@@ -157,6 +178,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
     const container = containerRef.current;
     if (!gameRef.current || !container || document.pointerLockElement === container) return;
 
+    unlockAudio(settings.sound);
     const isMouse = lastPointerRef.current ? lastPointerRef.current === 'mouse' : !isTouch;
     if (!isMouse || !container.requestPointerLock) {
       begin(true);
@@ -168,25 +190,13 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
     } catch {
       handleLockError();
     }
-  }, [begin, handleLockError, isTouch]);
+  }, [begin, handleLockError, isTouch, settings.sound]);
 
   if (initFailed) {
     return (
       <div className="flex h-dvh flex-col items-center justify-center gap-4 bg-black p-6 text-center text-white">
         <p role="alert" className="text-xl">The game could not start. It needs a browser with WebGL 2 turned on.</p>
         <Link href="/" className="underline">Back to home</Link>
-      </div>
-    );
-  }
-
-  // Show loading while theme loads
-  if (theme === null) {
-    return (
-      <div className="relative w-full h-dvh bg-black flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-16 h-16 border-4 border-red-500 border-t-transparent rounded-full animate-spin mb-4 mx-auto" />
-          <p className="text-white text-xl">Loading...</p>
-        </div>
       </div>
     );
   }
@@ -202,7 +212,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
         onClick={handleClick}
       />
 
-      {!isTouch && <PerfOverlay stats={perfStats} />}
+      {showStats && isPlaying && !isTouch && <PerfOverlay stats={perfStats} />}
 
       {/* HUD Overlay */}
       {isPlaying && isTouch && (
@@ -230,92 +240,61 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
         <Crosshair adsProgress={gameState.adsProgress} />
       )}
 
-      {isPlaying && isTouch && <TouchControls game={gameRef} onPause={halt} />}
+      {isPlaying && isTouch && <TouchControls game={gameRef} onPause={halt} settings={settings} />}
+      {isPlaying && (
+        <>
+          <div className={isTouch ? 'wave-note touch-wave' : 'wave-note'}>
+            <b>{gameState.boss ? 'Boss ' + gameState.bossHealth + '%' : 'Wave ' + (gameState.wave ?? 1)}
+              {(gameState.combo ?? 0) > 1 && <span className="text-orange-300"> · {gameState.combo}×</span>}
+            </b>
+            {gameState.bonus && <em>{gameState.bonus}</em>}
+          </div>
+          <CombatFeedback state={gameState} touch={isTouch} settings={settings} />
+        </>
+      )}
 
-      {/* Start Screen */}
-      {!isPlaying && !showGameOver && !gameState.isRunning && (
-        <div className="absolute inset-0 flex overflow-y-auto bg-black/70 p-safe">
-          <div className="m-auto px-4 text-center">
-            <h1 className="text-6xl max-sm:text-4xl short:text-4xl font-bold text-white mb-4 short:mb-1">
-              {isChristmas ? "SANTA'S DEFENSE" : 'EXPLOSION FPS'}
-            </h1>
-            <p className="text-2xl max-sm:text-xl short:text-xl text-gray-300 mb-8 short:mb-4">
-              {isChristmas ? 'Defend the North Pole!' : 'Rocket Launcher Arena'}
-            </p>
-            <MenuButton
-              onPress={handleClick}
-              className={`px-8 py-4 text-white text-xl font-bold rounded-lg transition-colors ${
-                isChristmas
-                  ? 'bg-green-600 hover:bg-green-700'
-                  : 'bg-red-600 hover:bg-red-700'
-              }`}
-            >
-              {isChristmas ? 'SAVE CHRISTMAS' : isTouch ? 'TAP TO PLAY' : 'CLICK TO PLAY'}
-            </MenuButton>
-            {isTouch ? (
-              <div className="mt-8 short:mt-4 text-balance text-gray-300">
-                <p>Left thumb moves, right thumb looks.</p>
-                <p>Hold the red button to fire, and drag from it to aim.</p>
-                <p className="mt-4 hidden portrait:max-sm:block">Turn your phone sideways to see more.</p>
+      {!isPlaying && <div className="game-overlay p-safe">
+        <section className="game-panel">
+          <p className="caption">{session.daily ? 'Daily · ' + session.daily : 'Solo'} · {arenas[session.arena].name}</p>
+          {showGameOver && report ? (
+            <>
+              <h1>{report.newBest ? 'New best!' : 'Game over'}</h1>
+              <div>
+                <strong className="text-4xl tabular-nums">{report.run.score.toLocaleString()}</strong>
+                <p>Best {report.best.toLocaleString()} · Wave {report.run.wave}</p>
+                <p className="text-sm text-stone-300">{report.run.kills} kills · {gameState.directHits ?? 0} direct hits · {Math.floor(gameState.timeElapsed)}s survived</p>
               </div>
-            ) : (
-              <div className="mt-8 text-gray-400">
-                <p className="mb-2">Controls:</p>
-                <p>WASD - Move | Mouse - Aim | Left Click - Fire</p>
-                <p>Right Click - Scope | Space - Jump | ESC - Pause</p>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Game Over Screen */}
-      {showGameOver && (
-        <div className="absolute inset-0 flex overflow-y-auto bg-black/80 p-safe">
-          <div className="m-auto px-4 text-center">
-            <h1 className="text-6xl max-sm:text-4xl short:text-4xl font-bold text-red-500 mb-4 short:mb-1">
-              {isChristmas ? 'CHRISTMAS LOST' : 'GAME OVER'}
-            </h1>
-            <div className="text-white mb-8 short:mb-4">
-              <p className="text-3xl short:text-2xl mb-2 short:mb-0">Score: {gameState.score.toLocaleString()}</p>
-              <p className="text-xl text-gray-400">
-                {isChristmas ? 'Invaders Defeated' : 'Enemies Killed'}: {gameState.enemiesKilled}
-              </p>
-              <p className="text-xl text-gray-400">
-                Time Survived: {Math.floor(gameState.timeElapsed)}s
-              </p>
-            </div>
-            <MenuButton
-              onPress={handleClick}
-              className={`px-8 py-4 text-white text-xl font-bold rounded-lg transition-colors ${
-                isChristmas
-                  ? 'bg-green-600 hover:bg-green-700'
-                  : 'bg-red-600 hover:bg-red-700'
-              }`}
-            >
-              {isChristmas ? 'TRY AGAIN' : 'PLAY AGAIN'}
-            </MenuButton>
-          </div>
-        </div>
-      )}
-
-      {/* Paused Screen */}
-      {!isPlaying && !showGameOver && gameState.isRunning && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/50">
-          <div className="text-center text-white">
-            <h2 className="text-4xl font-bold mb-4">PAUSED</h2>
-            <MenuButton onPress={handleClick} className="rounded bg-white/20 px-6 py-3 text-xl hover:bg-white/30">
-              Resume
-            </MenuButton>
-          </div>
-        </div>
-      )}
-
-      {pointerLockFailed && (
-        <p role="alert" className="pointer-events-none absolute inset-x-0 bottom-6 px-4 text-center text-white">
-          Could not capture mouse control. Click the game button to try again in a desktop browser.
-        </p>
-      )}
+              {report.unlocks.length > 0 && <p className="text-orange-300">Unlocked {report.unlocks.join(', ')}</p>}
+              {!saved && <p role="alert">Device storage unavailable. Score not saved.</p>}
+              <MenuButton onPress={handleClick} className="play">Play again</MenuButton>
+              <ShareScore run={report.run} />
+            </>
+          ) : (
+            <>
+              <h1>{gameState.isRunning ? 'Paused' : theme === 'CHRISTMAS' ? "Santa's Defense" : 'Rocket Arena'}</h1>
+              {!gameState.isRunning && (
+                <div className="text-sm text-stone-300">
+                  {session.daily && <p>Same arena and enemy lineup for everyone until midnight UTC.</p>}
+                  {isTouch ? <>
+                    <p>{settings.leftHanded ? 'Right thumb moves. Left thumb looks.' : 'Left thumb moves. Right thumb looks.'}</p>
+                    <p>Hold Fire and drag to aim. Turn sideways for a wider view.</p>
+                  </> : <p>WASD to move · Mouse to aim and fire · Space to jump · Esc to pause</p>}
+                </div>
+              )}
+              <MenuButton onPress={handleClick} className="play">
+                {gameState.isRunning ? 'Resume' : isTouch ? 'Tap to play' : 'Click to play'}
+              </MenuButton>
+              <details>
+                <summary>Controls &amp; feedback</summary>
+                <ControlSettingsPanel settings={settings} onChange={changeSettings} />
+                {!isTouch && <label className="flex gap-2 py-2"><input type="checkbox" checked={showStats} onChange={e => setShowStats(e.target.checked)} />Performance overlay</label>}
+              </details>
+            </>
+          )}
+          {pointerLockFailed && <p role="alert">Mouse capture failed. Click play again or use a browser with pointer lock.</p>}
+          <Link href="/">Back to menu</Link>
+        </section>
+      </div>}
     </div>
   );
 };

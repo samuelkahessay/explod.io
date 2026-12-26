@@ -3,12 +3,12 @@ import { HumanoidEnemy } from '../entities/HumanoidEnemy';
 import { EnemyProjectile } from '../entities/EnemyProjectile';
 import { Player } from '../entities/Player';
 import { CollisionUtils } from '../utils/CollisionUtils';
-import { GAME_CONFIG } from '@/config/gameConfig';
 import { ThemeType } from '@/config/themeConfig';
 
 interface EnemyAIState {
   enemy: HumanoidEnemy;
-  state: 'idle' | 'chase' | 'attack';
+  visible: boolean;
+  charge: { target: THREE.Vector3; elapsed: number } | null;
 }
 
 export class EnemyAISystem {
@@ -18,15 +18,8 @@ export class EnemyAISystem {
   private obstacles: THREE.Object3D[] = [];
   private enemyProjectiles: EnemyProjectile[] = [];
 
-  private readonly DETECTION_RANGE = GAME_CONFIG.ENEMY.DETECTION_RANGE;
-  private readonly ATTACK_RANGE = GAME_CONFIG.ENEMY.ATTACK_RANGE;
-  private readonly AI_UPDATE_INTERVAL = 0.1; // seconds
-  private updateTimer: number = 0;
-
-  // Visibility cache for throttling line-of-sight checks
-  private visibilityCache: Map<string, { visible: boolean; timestamp: number }> = new Map();
-  private readonly VISIBILITY_CACHE_TTL = 0.3; // 300ms cache
-  private currentTime: number = 0;
+  private updateTimer = 0;
+  public incoming: THREE.Vector3 | null = null;
 
   public onEnemyProjectileFired: ((projectile: EnemyProjectile) => void) | null = null;
 
@@ -40,19 +33,12 @@ export class EnemyAISystem {
   }
 
   public addEnemy(enemy: HumanoidEnemy): void {
-    this.enemies.set(enemy.id, {
-      enemy,
-      state: 'idle',
-    });
-    // Set collidables for obstacle avoidance
-    if ('setCollidables' in enemy) {
-      (enemy as HumanoidEnemy).setCollidables(this.obstacles);
-    }
+    this.enemies.set(enemy.id, { enemy, visible: false, charge: null });
+    enemy.setCollidables(this.obstacles);
   }
 
   public removeEnemy(enemyId: string): void {
     this.enemies.delete(enemyId);
-    this.visibilityCache.delete(enemyId);
   }
 
   public getEnemies(): HumanoidEnemy[] {
@@ -64,95 +50,71 @@ export class EnemyAISystem {
   }
 
   public update(deltaTime: number, player: Player): void {
-    this.updateTimer += deltaTime;
-    this.currentTime += deltaTime;
+    this.incoming = null;
+    this.updateTimer -= deltaTime;
+    const checkSight = this.updateTimer <= 0;
+    if (checkSight) this.updateTimer = 0.1;
 
-    const shouldUpdateAI = this.updateTimer >= this.AI_UPDATE_INTERVAL;
-    if (shouldUpdateAI) {
-      this.updateTimer = 0;
+    for (const state of this.enemies.values()) {
+      const { enemy } = state;
+      if (!enemy.isActive || enemy.isDead()) continue;
+
+      if (checkSight) {
+        const eye = enemy.position.clone().setY(enemy.position.y + 1);
+        state.visible = CollisionUtils.hasLineOfSight(eye, player.position, this.obstacles);
+        // Keep closing on cover instead of idling out of sight for the rest of the wave.
+        enemy.setTarget(player.position, !state.visible);
+      }
+
+      if (state.visible && enemy.canAct() && enemy.canFire() && enemy.isInAttackRange(player.position)) {
+        this.attack(state, player, deltaTime);
+      } else if (state.charge) {
+        state.charge = null;
+        enemy.setCharge(0);
+      }
+      enemy.update(deltaTime);
     }
 
-    // Update all enemies
-    this.enemies.forEach((aiState) => {
-      const { enemy } = aiState;
-      if (!enemy.isActive) return;
-
-      // Check if enemy can act (not staggered/recovering from knockback)
-      const canAct =
-        'canAct' in enemy ? (enemy as HumanoidEnemy).canAct() : true;
-
-      // If enemy is staggered, skip AI decisions but still update physics
-      if (!canAct) {
-        aiState.state = 'idle'; // Reset AI state while staggered
-        enemy.update(deltaTime);
-        return;
-      }
-
-      const distanceToPlayer = enemy.position.distanceTo(player.position);
-      const canSeePlayer = this.canSeeTarget(enemy.position, player.position, enemy.id);
-
-      // AI state machine (only update decisions periodically)
-      if (shouldUpdateAI) {
-        if (distanceToPlayer <= this.DETECTION_RANGE && canSeePlayer) {
-          if (distanceToPlayer <= this.ATTACK_RANGE) {
-            aiState.state = 'attack';
-          } else {
-            aiState.state = 'chase';
-          }
-          enemy.setTarget(player.position);
-        } else {
-          aiState.state = 'idle';
-        }
-      }
-
-      // Attack behavior - fire at player (only if not staggered)
-      if (aiState.state === 'attack' && canSeePlayer && enemy.canFire()) {
-        this.fireAtPlayer(enemy, player);
-      }
-
-      // Update enemy movement
-      enemy.update(deltaTime);
-    });
-
-    // Update enemy projectiles
     this.updateProjectiles(deltaTime, player);
   }
 
-  private canSeeTarget(from: THREE.Vector3, to: THREE.Vector3, enemyId: string): boolean {
-    // Check visibility cache first
-    const cached = this.visibilityCache.get(enemyId);
-    if (cached && (this.currentTime - cached.timestamp) < this.VISIBILITY_CACHE_TTL) {
-      return cached.visible;
+  private attack(state: EnemyAIState, player: Player, deltaTime: number): void {
+    const { enemy } = state;
+    if (enemy.role === 'ELF') {
+      enemy.fire();
+      this.incoming = enemy.position.clone().sub(player.position);
+      player.takeDamage(enemy.config.damage);
+      return;
     }
 
-    // Cache miss or stale - look at the player's eye, wherever it is. A fixed
-    // height would end inside the cover a player stands on.
-    const visible = CollisionUtils.hasLineOfSight(from.clone().setY(1), to, this.obstacles);
+    // Lock the heavy's aim when the warning starts, leaving time to sidestep.
+    const heavy = enemy.role === 'NUTCRACKER' || enemy.role === 'BOSS';
+    if (heavy) {
+      state.charge ??= { target: player.position.clone(), elapsed: 0 };
+      state.charge.elapsed += deltaTime;
+      const progress = state.charge.elapsed / (enemy.role === 'BOSS' ? 0.8 : 1.1);
+      enemy.setCharge(progress);
+      if (progress < 1) return;
+      enemy.setCharge(0);
+    }
 
-    // Update cache
-    this.visibilityCache.set(enemyId, { visible, timestamp: this.currentTime });
-    return visible;
-  }
-
-  private fireAtPlayer(enemy: HumanoidEnemy, player: Player): void {
+    const position = enemy.getFirePosition();
+    const direction = enemy.getFireDirection(state.charge?.target ?? player.position);
+    state.charge = null;
     enemy.fire();
-
-    const firePosition = enemy.getFirePosition();
-    const fireDirection = enemy.getFireDirection();
-
-    const projectile = new EnemyProjectile(
-      this.scene,
-      firePosition,
-      fireDirection,
-      this.obstacles,
-      player.position,
-      this.theme
-    );
-
-    this.enemyProjectiles.push(projectile);
-
-    if (this.onEnemyProjectileFired) {
-      this.onEnemyProjectileFired(projectile);
+    const spread = enemy.role === 'BOSS' ? [-0.14, 0, 0.14] : [0];
+    for (const angle of spread) {
+      const projectile = new EnemyProjectile(
+        this.scene,
+        position,
+        direction.clone().applyAxisAngle(THREE.Object3D.DEFAULT_UP, angle),
+        this.obstacles,
+        player.position,
+        this.theme,
+        { damage: enemy.config.damage, heavy }
+      );
+      this.enemyProjectiles.push(projectile);
+      this.onEnemyProjectileFired?.(projectile);
     }
   }
 
@@ -167,6 +129,7 @@ export class EnemyAISystem {
 
       if (result.hit) {
         if (result.hitPlayer) {
+          this.incoming = projectile.velocity.clone().negate();
           player.takeDamage(projectile.damage);
         }
         projectile.destroy();
@@ -186,7 +149,6 @@ export class EnemyAISystem {
   public dispose(): void {
     this.clearProjectiles();
     this.enemies.clear();
-    this.visibilityCache.clear();
-    this.currentTime = 0;
+    this.updateTimer = 0;
   }
 }

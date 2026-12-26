@@ -1,3 +1,4 @@
+import { weaponColors, type Skin } from '@/config/loadout';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ThemeType } from '@/config/themeConfig';
@@ -40,7 +41,7 @@ export class WeaponViewModel {
   private readonly scratchRecoilQuat = new THREE.Quaternion();
   private readonly scratchRecoilEuler = new THREE.Euler();
 
-  constructor(scene: THREE.Scene, camera: THREE.Camera, theme: ThemeType = 'DEFAULT') {
+  constructor(scene: THREE.Scene, camera: THREE.Camera, theme: ThemeType = 'DEFAULT', skin: Skin = 'classic') {
     this.scene = scene;
     this.camera = camera;
     this.theme = theme;
@@ -49,6 +50,17 @@ export class WeaponViewModel {
       ? this.createCandyCaneWeapon()
       : this.createDefaultWeapon();
 
+    if (skin !== 'classic') {
+      const colors = weaponColors[skin];
+      const seen = new Set<THREE.MeshStandardMaterial>();
+      this.weaponGroup.traverse((part) => {
+        if (!(part instanceof THREE.Mesh) || !(part.material instanceof THREE.MeshStandardMaterial)) return;
+        if (seen.has(part.material)) return;
+        part.material.color.setHex(colors[seen.size % colors.length]);
+        part.material.emissive.copy(part.material.color).multiplyScalar(0.15);
+        seen.add(part.material);
+      });
+    }
     // Add to scene
     this.scene.add(this.weaponGroup);
     this.reset();

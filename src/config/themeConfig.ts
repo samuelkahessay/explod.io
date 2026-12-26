@@ -154,8 +154,8 @@ export function getThemeColors(theme: ThemeType): ThemeColors {
 }
 
 // Get random Christmas enemy type based on spawn weights
-export function getRandomChristmasEnemyType(): ChristmasEnemyType {
-  const roll = Math.random() * 100;
+export function getRandomChristmasEnemyType(random = Math.random): ChristmasEnemyType {
+  const roll = random() * 100;
   if (roll < CHRISTMAS_ENEMIES.ELF.spawnWeight) {
     return 'ELF';
   } else if (roll < CHRISTMAS_ENEMIES.ELF.spawnWeight + CHRISTMAS_ENEMIES.GINGERBREAD.spawnWeight) {

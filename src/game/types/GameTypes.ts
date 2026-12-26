@@ -1,4 +1,12 @@
 import * as THREE from 'three';
+import type { ChristmasEnemyType } from '@/config/themeConfig';
+import type { Loadout } from '@/config/loadout';
+
+export interface GameOptions extends Partial<Loadout> {
+  seed?: number;
+}
+
+export type EnemyRole = ChristmasEnemyType | 'BOSS';
 
 // Game state
 export interface GameState {
@@ -9,6 +17,22 @@ export interface GameState {
   enemiesKilled: number;
   timeElapsed: number;
   adsProgress: number;  // 0-1 for crosshair interpolation
+  wave?: number;
+  boss?: boolean;
+  bossHealth?: number;
+  damageAngle?: number | null;
+  combo?: number;
+  bonus?: string;
+  cooldown?: number;
+  timeScale?: number;
+  shots?: number;
+  hits?: number;
+  jumps?: number;
+  pickups?: number;
+  directHits?: number;
+  airKills?: number;
+  multiKills?: number;
+  bossKills?: number;
 }
 
 // Entity base interface

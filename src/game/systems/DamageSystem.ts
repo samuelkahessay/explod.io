@@ -140,7 +140,7 @@ export class DamageSystem {
 
     // Check each enemy
     for (const enemy of enemies) {
-      if (!enemy.isActive) continue;
+      if (!enemy.isActive || enemy.isDead()) continue;
 
       const distance = explosionCenter.distanceTo(enemy.position);
 

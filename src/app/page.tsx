@@ -1,129 +1,84 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useState, useEffect } from 'react';
-import MenuButton from '@/components/MenuButton';
-import { useFingerTap } from '@/components/useFingerTap';
-import { ThemeType } from '@/config/themeConfig';
 import { getTheme, setTheme } from '@/utils/settings';
+import { dailyChallenge, loadProfile, saveProfile, type Profile } from '@/utils/progress';
+import { arenas } from '@/config/loadout';
+import Armory from '@/components/Armory';
+import { Scoreboard } from '@/components/Scoreboard';
+import RocketArt from '@/components/RocketArt';
 
 export default function Home() {
-  const [theme, setThemeState] = useState<ThemeType>('DEFAULT');
-  const [mounted, setMounted] = useState(false);
-  const router = useRouter();
-  const fingerTap = useFingerTap(() => router.push('/game'));
-
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [snow, setSnow] = useState(true);
+  const [menu, setMenu] = useState<'armory' | 'scores' | null>(null);
+  const [today, setToday] = useState(false);
+  const [saved, setSaved] = useState(true);
+  const [challenge, setChallenge] = useState<ReturnType<typeof dailyChallenge>>();
   useEffect(() => {
-    const id = window.setTimeout(() => {
-      setMounted(true);
-      setThemeState(getTheme());
-    }, 0);
-    return () => window.clearTimeout(id);
+    const refresh = () => {
+      setProfile(loadProfile());
+      setSnow(getTheme() === 'CHRISTMAS');
+      setChallenge(dailyChallenge());
+    };
+    const id = window.setTimeout(refresh, 0);
+    const timer = window.setInterval(() => setChallenge(dailyChallenge()), 30000);
+    window.addEventListener('pageshow', refresh);
+    return () => {
+      window.clearTimeout(id);
+      window.clearInterval(timer);
+      window.removeEventListener('pageshow', refresh);
+    };
   }, []);
 
-  const toggleChristmasMode = () => {
-    const newTheme: ThemeType = theme === 'CHRISTMAS' ? 'DEFAULT' : 'CHRISTMAS';
-    setTheme(newTheme);
-    setThemeState(newTheme);
-  };
-
-  const isChristmas = theme === 'CHRISTMAS';
-
-  return (
-    <div className={`p-safe min-h-dvh flex items-center justify-center ${
-      isChristmas
-        ? 'bg-gradient-to-b from-[#0a1628] to-[#1a0a0a]'
-        : 'bg-gradient-to-b from-gray-900 to-black'
-    }`}>
-      <div className="text-center px-4 max-sm:py-8 short:py-4">
-        <h1 className="text-5xl sm:text-7xl short:text-5xl font-bold text-white mb-4 short:mb-2">
-          {isChristmas ? (
-            <>SANTA&apos;S <span className="text-red-500">DEFENSE</span></>
-          ) : (
-            <>EXPLOSION <span className="text-red-500">FPS</span></>
-          )}
-        </h1>
-        <p className="text-xl text-gray-400 mb-8 short:mb-4 max-w-md mx-auto">
-          {isChristmas ? (
-            'Defend the North Pole! Launch festive ornament bombs at the naughty invaders!'
-          ) : (
-            'A fast-paced browser FPS with explosive rocket launcher action. Destroy enemies with blast radius damage!'
-          )}
-        </p>
-
-        <Link
-          href="/game"
-          {...fingerTap}
-          className={`inline-block px-12 py-5 text-white text-2xl font-bold rounded-lg transition-all hover:scale-105 shadow-lg ${
-            isChristmas
-              ? 'bg-green-600 hover:bg-green-700 shadow-green-600/30'
-              : 'bg-red-600 hover:bg-red-700 shadow-red-600/30'
-          }`}
-        >
-          {isChristmas ? 'SAVE CHRISTMAS' : 'PLAY NOW'}
-        </Link>
-
-        {/* Christmas Mode Toggle */}
-        {mounted && (
-          <div className="mt-6">
-            <MenuButton
-              onPress={toggleChristmasMode}
-              className={`px-6 py-3 rounded-lg font-bold transition-all ${
-                isChristmas
-                  ? 'bg-red-600 hover:bg-red-700 text-white'
-                  : 'bg-white/10 hover:bg-white/20 text-gray-300'
-              }`}
-            >
-              {isChristmas ? '🎄 Christmas Mode: ON' : '🎄 Christmas Mode: OFF'}
-            </MenuButton>
+  return <main className={'lobby p-safe ' + (snow ? 'winter' : '')}>
+    <div className="lobby-inner">
+      <header className="lobby-head">
+        <button className="pilot" onClick={() => setMenu('armory')} aria-label="Edit player and loadout">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="m12 2 9 5v10l-9 5-9-5V7Z"/><path d="m8 14 4-5 4 5"/>
+          </svg>
+          <span>{profile?.name.trim() || 'Player'}</span>
+        </button>
+        <button className="theme-switch" aria-pressed={snow} onClick={() => {
+          setTheme(snow ? 'DEFAULT' : 'CHRISTMAS');
+          setSnow(!snow);
+        }}>Christmas <i>{snow ? 'ON' : 'OFF'}</i></button>
+      </header>
+      <div className="launch">
+        <RocketArt snow={snow}/>
+        <section className="choices">
+          <p className="caption">{snow ? "Santa's Defense" : 'Rocket launcher arena'}</p>
+          <h1>EXPLOD<span>.IO</span></h1>
+          <p className="lede">Stand still to slow time. Fire at your feet to fly.</p>
+          <nav aria-label="Play">
+            <Link href="/game" className="mode primary"><b>Play solo</b><small>{arenas[profile?.arena ?? 'yard'].name}</small></Link>
+            <Link href="/game?mode=daily" className="mode"><b>Daily challenge</b><small>{challenge && arenas[challenge.arena].name}</small></Link>
+            <Link href="/duel" className="mode"><b>Local duel</b><small>2 players · 1 device</small></Link>
+          </nav>
+          <div className="extras">
+            <button onClick={() => setMenu('armory')}>Armory</button>
+            <button onClick={() => setMenu('scores')}>Leaderboard</button>
           </div>
-        )}
-
-        <div className="mt-12 grid grid-cols-1 md:grid-cols-3 gap-6 max-w-3xl mx-auto">
-          {isChristmas ? (
-            <>
-              <div className="bg-white/5 p-6 rounded-lg border border-red-900/30">
-                <div className="text-4xl mb-2">🎄</div>
-                <h3 className="text-white font-bold mb-1">Ornament Launcher</h3>
-                <p className="text-gray-500 text-sm">Launch explosive ornaments at the invaders</p>
-              </div>
-              <div className="bg-white/5 p-6 rounded-lg border border-green-900/30">
-                <div className="text-4xl mb-2">👺</div>
-                <h3 className="text-white font-bold mb-1">Naughty Invaders</h3>
-                <p className="text-gray-500 text-sm">Evil elves, gingerbread men, and nutcrackers</p>
-              </div>
-              <div className="bg-white/5 p-6 rounded-lg border border-red-900/30">
-                <div className="text-4xl mb-2">❄️</div>
-                <h3 className="text-white font-bold mb-1">Snowy Arena</h3>
-                <p className="text-gray-500 text-sm">Battle in a winter wonderland at night</p>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="bg-white/5 p-6 rounded-lg">
-                <div className="text-4xl mb-2">🚀</div>
-                <h3 className="text-white font-bold mb-1">Rocket Launcher</h3>
-                <p className="text-gray-500 text-sm">Fire explosive rockets with blast radius damage</p>
-              </div>
-              <div className="bg-white/5 p-6 rounded-lg">
-                <div className="text-4xl mb-2">🤖</div>
-                <h3 className="text-white font-bold mb-1">Ranged Enemies</h3>
-                <p className="text-gray-500 text-sm">AI enemies that hunt and shoot back at you</p>
-              </div>
-              <div className="bg-white/5 p-6 rounded-lg">
-                <div className="text-4xl mb-2">💥</div>
-                <h3 className="text-white font-bold mb-1">Explosions</h3>
-                <p className="text-gray-500 text-sm">Chain explosions and rack up high scores</p>
-              </div>
-            </>
-          )}
-        </div>
-
-        <div className="mt-8 text-gray-600 text-sm">
-          <p>Built with Next.js + Three.js</p>
-        </div>
+        </section>
       </div>
     </div>
-  );
+    {menu && profile && <dialog className="modal" aria-label={menu === 'armory' ? 'Armory' : 'Leaderboard'}
+      ref={node => { if (node && !node.open) node.showModal(); }} onClose={() => setMenu(null)}>
+      <div className="modal-head"><h2>{menu === 'armory' ? 'Armory' : 'Leaderboard'}</h2>
+        <button className="close" aria-label="Close" onClick={() => setMenu(null)}>×</button>
+      </div>
+      {menu === 'armory' ? <>
+        {!saved && <p role="alert">Device storage is unavailable. Changes cannot be saved.</p>}
+        <Armory profile={profile} change={value => { setProfile(value); setSaved(saveProfile(value)); }}/>
+      </> : <>
+        <div className="switch-row">
+          <button aria-pressed={!today} onClick={() => setToday(false)}>Solo</button>
+          <button aria-pressed={today} onClick={() => setToday(true)}>Daily</button>
+        </div>
+        <Scoreboard profile={profile} daily={today ? challenge?.daily : undefined}/>
+      </>}
+    </dialog>}
+  </main>;
 }

@@ -67,5 +67,5 @@ export const GAME_CONFIG = {
   },
 
   // Self-damage
-  SELF_DAMAGE_MULTIPLIER: 0.5,
+  SELF_DAMAGE_MULTIPLIER: 0.2,
 };
