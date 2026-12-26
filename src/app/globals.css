@@ -33,3 +33,13 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/*
+ * Fingers scroll but do not zoom. A zoom would last into the round, where the controls keep every
+ * finger to themselves. Safari drops the rule inside an element that scrolls, so each one has it.
+ */
+@layer base {
+  * {
+    touch-action: pan-y;
+  }
+}

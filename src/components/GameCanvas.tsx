@@ -269,9 +269,9 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
         </div>
       )}
 
-      {/* Game Over Screen. It scrolls but does not zoom: the thumbs are still busy, and a zoom would last into the next round. */}
+      {/* Game Over Screen */}
       {showGameOver && (
-        <div className="absolute inset-0 flex touch-pan-y overflow-y-auto bg-black/80 p-safe">
+        <div className="absolute inset-0 flex overflow-y-auto bg-black/80 p-safe">
           <div className="m-auto px-4 text-center">
             <h1 className="text-6xl max-sm:text-4xl short:text-4xl font-bold text-red-500 mb-4 short:mb-1">
               {isChristmas ? 'CHRISTMAS LOST' : 'GAME OVER'}
