@@ -1,13 +1,18 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useState, useEffect } from 'react';
+import MenuButton from '@/components/MenuButton';
+import { useSecondFingerTap } from '@/components/useSecondFingerTap';
 import { ThemeType } from '@/config/themeConfig';
 import { getTheme, setTheme } from '@/utils/settings';
 
 export default function Home() {
   const [theme, setThemeState] = useState<ThemeType>('DEFAULT');
   const [mounted, setMounted] = useState(false);
+  const router = useRouter();
+  const secondFinger = useSecondFingerTap(() => router.push('/game'));
 
   useEffect(() => {
     const id = window.setTimeout(() => {
@@ -49,6 +54,7 @@ export default function Home() {
 
         <Link
           href="/game"
+          {...secondFinger}
           className={`inline-block px-12 py-5 text-white text-2xl font-bold rounded-lg transition-all hover:scale-105 shadow-lg ${
             isChristmas
               ? 'bg-green-600 hover:bg-green-700 shadow-green-600/30'
@@ -61,8 +67,8 @@ export default function Home() {
         {/* Christmas Mode Toggle */}
         {mounted && (
           <div className="mt-6">
-            <button
-              onClick={toggleChristmasMode}
+            <MenuButton
+              onPress={toggleChristmasMode}
               className={`px-6 py-3 rounded-lg font-bold transition-all ${
                 isChristmas
                   ? 'bg-red-600 hover:bg-red-700 text-white'
@@ -70,7 +76,7 @@ export default function Home() {
               }`}
             >
               {isChristmas ? '🎄 Christmas Mode: ON' : '🎄 Christmas Mode: OFF'}
-            </button>
+            </MenuButton>
           </div>
         )}
 
