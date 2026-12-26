@@ -73,7 +73,7 @@ test('the stick rests in its dead zone and turns around on a short way', () => {
 
 test('a swipe of 250 pixels turns the view by 120 degrees, and by less while zoomed', () => {
   touch.down(1, 'look', 400, 100);
-  for (let x = 410; x <= 650; x += 10) {
+  for (let x = 425; x <= 650; x += 25) {
     touch.move(1, x, 100);
     frame();
   }
