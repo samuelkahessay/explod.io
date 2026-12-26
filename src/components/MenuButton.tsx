@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { useSecondFingerTap } from './useSecondFingerTap';
+import { useFingerTap } from './useFingerTap';
 
 interface MenuButtonProps {
   onPress: () => void;
@@ -9,12 +9,12 @@ interface MenuButtonProps {
   children: React.ReactNode;
 }
 
-/** A button that a thumb can press while the other one rests on the glass. */
+/** A button that answers a thumb whatever the other one does on the glass. */
 const MenuButton: React.FC<MenuButtonProps> = ({ onPress, className, children }) => {
-  const secondFinger = useSecondFingerTap(onPress);
+  const fingerTap = useFingerTap(onPress);
 
   return (
-    <button type="button" onClick={onPress} {...secondFinger} className={className}>
+    <button type="button" onClick={onPress} {...fingerTap} className={className}>
       {children}
     </button>
   );
