@@ -97,14 +97,10 @@ export class Player extends Entity implements IDamageable {
     // Apply gravity
     this.velocity.y -= this.GRAVITY * deltaTime;
 
-    // Get camera forward and right vectors (horizontal only)
-    const forward = this.scratchForward;
-    this.camera.getWorldDirection(forward);
-    forward.y = 0;
-    forward.normalize();
-
-    const right = this.scratchRight;
-    right.crossVectors(forward, this.scratchUp).normalize();
+    // The camera never tilts sideways, so its right is horizontal even when it
+    // looks straight up or down, where its own direction says nothing
+    const right = this.scratchRight.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    const forward = this.scratchForward.crossVectors(this.scratchUp, right);
 
     // Calculate horizontal movement
     const horizontalMove = this.scratchHorizontalMove;

@@ -47,6 +47,15 @@ test('a low crate stops a walking player and carries one who jumps', () => {
   assert.ok(crossed.z < landed.z, 'walks freely on top');
 });
 
+test('ahead stays ahead while the player looks straight up or down', () => {
+  for (const up of [-1, 0, 1]) {
+    const player = spawn([0, EYE, 0]);
+    player.camera.rotation.set((up * Math.PI) / 2, 0.7, 0, 'YXZ');
+    const { x, z } = run(player, forward, 0.5);
+    assert.ok(Math.abs(Math.atan2(-x, -z) - 0.7) < 1e-6, `walked to ${x}, ${z}`);
+  }
+});
+
 test('tall cover stops a player on the floor but not one flying over it', () => {
   const cover = obstacle(3.5, 0, 0, 4, 1);
   assert.ok(run(spawn([0, EYE, 2], cover), forward, 1).z >= 0.5);
