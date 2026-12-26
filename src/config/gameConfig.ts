@@ -12,8 +12,19 @@ export const GAME_CONFIG = {
     // ADS settings
     ADS_FOV: 55,
     DEFAULT_FOV: 75,
+    // An upright phone shows less to the sides. Keep this much, unless it takes
+    // more than MAX_FOV from top to bottom.
+    MIN_FOV_ACROSS: 55,
+    MAX_FOV: 100,
     ADS_SPEED_MULTIPLIER: 0.5,
     ADS_TRANSITION_SPEED: 10,
+  },
+
+  // Touch controls, in CSS pixels
+  TOUCH: {
+    LOOK_DEGREES_PER_PIXEL: 120 / 250,
+    STICK_RADIUS: 56,
+    STICK_DEAD_ZONE: 10,
   },
 
   // Arena settings

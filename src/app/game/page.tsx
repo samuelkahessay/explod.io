@@ -7,7 +7,7 @@ import { Suspense } from 'react';
 const GameCanvas = dynamic(() => import('../../components/GameCanvas'), {
   ssr: false,
   loading: () => (
-    <div className="w-full h-screen flex items-center justify-center bg-gray-900">
+    <div className="w-full h-dvh flex items-center justify-center bg-gray-900">
       <div className="text-center">
         <div className="w-16 h-16 border-4 border-red-500 border-t-transparent rounded-full animate-spin mb-4 mx-auto" />
         <p className="text-white text-xl">Loading game...</p>
@@ -22,10 +22,10 @@ export default function GamePage() {
   };
 
   return (
-    <main className="w-full h-screen overflow-hidden">
+    <main className="w-full h-dvh overflow-hidden">
       <Suspense
         fallback={
-          <div className="w-full h-screen flex items-center justify-center bg-gray-900">
+          <div className="w-full h-dvh flex items-center justify-center bg-gray-900">
             <p className="text-white">Loading...</p>
           </div>
         }

@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { SceneManager } from './SceneManager';
 import { GameLoop } from './GameLoop';
 import { InputManager } from './InputManager';
+import { TouchInput } from './TouchInput';
+import { QualitySteps } from './QualitySteps';
 import { Player } from '../entities/Player';
 import { HumanoidEnemy } from '../entities/HumanoidEnemy';
 import { Projectile } from '../entities/Projectile';
@@ -50,6 +52,7 @@ export class Game {
   private sceneManager: SceneManager;
   private gameLoop: GameLoop;
   private inputManager: InputManager;
+  public readonly touch: TouchInput;
 
   private player: Player;
   private enemies: HumanoidEnemy[] = [];
@@ -119,6 +122,16 @@ export class Game {
   private readonly nearbyEnemiesScratch: THREE.Object3D[] = [];
   private readonly projectileCollidablesScratch: THREE.Object3D[] = [];
 
+  // What a slow phone gives up, in this order
+  private readonly quality = new QualitySteps([
+    () => this.capPixelRatio(1.5),
+    () => this.capPixelRatio(1.25),
+    () => this.capPixelRatio(1),
+    () => this.dropShadows(),
+    () => this.dropBloom(),
+  ]);
+  private withTouch = false;
+
   // Callbacks
   public onStateUpdate: ((state: GameState) => void) | null = null;
 
@@ -148,6 +161,7 @@ export class Game {
     this.sceneManager = new SceneManager(container, theme);
     this.gameLoop = new GameLoop();
     this.inputManager = new InputManager();
+    this.touch = new TouchInput(this.inputManager);
 
     // Create player with theme
     this.player = new Player(
@@ -255,6 +269,10 @@ export class Game {
       this.sceneManager.render();
     });
 
+    this.gameLoop.onSecond = (fps) => {
+      if (this.withTouch) this.quality.second(fps);
+    };
+
     // Perf/quality shortcuts (P: post-processing, L: shadows, [/]: pixel ratio cap)
     window.addEventListener('keydown', this.onPerfKeyDown);
 
@@ -262,6 +280,21 @@ export class Game {
     for (let i = 0; i < 3; i++) {
       this.spawnEnemy();
     }
+  }
+
+  /** Start, resume or retry, whichever comes next. */
+  public begin(withTouch = false): void {
+    this.withTouch = withTouch;
+    this.quality.settle();
+    if (this.player.isDead()) this.restart();
+    if (this.state.isPaused) this.togglePause();
+    else if (!this.state.isRunning) this.start();
+  }
+
+  /** Pause a running round. */
+  public halt(): void {
+    this.touch.releaseAll();
+    if (this.state.isRunning && !this.state.isPaused) this.togglePause();
   }
 
   public start(): void {
@@ -306,8 +339,6 @@ export class Game {
 
     // Apply time scale to game loop
     this.gameLoop.timeScale = this.currentTimeScale;
-
-    if (this.state.isPaused || !this.player.isLocked()) return;
 
     this.state.timeElapsed += deltaTime;
 
@@ -922,8 +953,29 @@ export class Game {
     }
   }
 
+  private capPixelRatio(ratio: number) {
+    const { sceneManager } = this;
+    if (sceneManager.getPixelRatio() <= ratio) return null;
+    const cap = sceneManager.getPixelRatioCap();
+    sceneManager.setPixelRatioCap(ratio);
+    return () => sceneManager.setPixelRatioCap(cap);
+  }
+
+  private dropShadows() {
+    if (!this.sceneManager.getShadowsEnabled()) return null;
+    this.sceneManager.setShadowsEnabled(false);
+    return () => this.sceneManager.setShadowsEnabled(true);
+  }
+
+  private dropBloom() {
+    if (!this.sceneManager.getPostProcessingEnabled()) return null;
+    this.sceneManager.setPostProcessing(false);
+    return () => this.sceneManager.setPostProcessing(true);
+  }
+
   private gameOver(): void {
     this.state.playerHealth = this.player.health;
+    this.touch.releaseAll();
     this.stop();
     this.player.unlock();
   }

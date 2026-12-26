@@ -36,7 +36,6 @@ export class WeaponViewModel {
   private muzzleLocalOffset: THREE.Vector3 = new THREE.Vector3(0, 0, -0.66);
 
   // Scratch objects to avoid per-frame allocations in update()
-  private readonly scratchCameraRotMatrix = new THREE.Matrix4();
   private readonly scratchOffset = new THREE.Vector3();
   private readonly scratchRecoilQuat = new THREE.Quaternion();
   private readonly scratchRecoilEuler = new THREE.Euler();
@@ -406,8 +405,7 @@ export class WeaponViewModel {
     offset.z += this.recoilAmount * 0.15 * (1 - this.adsProgress * 0.5); // Less recoil offset when ADS
 
     // Apply offset in camera space
-    this.scratchCameraRotMatrix.extractRotation(this.camera.matrixWorld);
-    offset.applyMatrix4(this.scratchCameraRotMatrix);
+    offset.applyQuaternion(this.camera.quaternion);
 
     this.weaponGroup.position.copy(this.camera.position).add(offset);
 

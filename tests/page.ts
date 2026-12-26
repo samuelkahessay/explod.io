@@ -58,7 +58,7 @@ function webgl() {
   });
 }
 
-export function openPage() {
+export function openPage({ pointerLock = true } = {}) {
   const contexts: { isContextLost(): boolean }[] = [];
   const createElement = () => {
     const context = webgl();
@@ -73,12 +73,12 @@ export function openPage() {
       },
     });
   };
-  const document = Object.assign(new Target(), {
-    pointerLockElement: null as object | null,
-    createElement,
-    createElementNS: createElement,
-    exitPointerLock: () => lock(null),
-  });
+  // iPhones have none of the pointer lock API
+  const document: Target & { pointerLockElement?: object | null } = Object.assign(
+    new Target(),
+    { createElement, createElementNS: createElement },
+    pointerLock && { pointerLockElement: null, exitPointerLock: () => lock(null) }
+  );
   const window = Object.assign(new Target(), { devicePixelRatio: 1 });
   const container = Object.assign(new Target(), {
     ownerDocument: document,
@@ -88,12 +88,25 @@ export function openPage() {
     removeChild() {},
   });
 
+  // Reports a new size when the page has its new layout
+  const observers = new Set<() => void>();
+  class ResizeObserver {
+    constructor(private callback: () => void) {}
+    observe() {
+      observers.add(this.callback);
+    }
+    disconnect() {
+      observers.delete(this.callback);
+    }
+  }
+
   let now = 0;
   let frame: (() => void) | null = null;
   Object.assign(globalThis, {
     self: globalThis,
     document,
     window,
+    ResizeObserver,
     requestAnimationFrame: (callback: () => void) => {
       frame = callback;
       return 1;
@@ -114,7 +127,14 @@ export function openPage() {
   return {
     send,
     lock: () => lock(container),
-    listeners: () => [document, window, container].flatMap((target) => target.listeners()),
+    resize: (width: number, height: number) => {
+      Object.assign(container, { clientWidth: width, clientHeight: height });
+      observers.forEach((report) => report());
+    },
+    listeners: () => [
+      ...[document, window, container].flatMap((target) => target.listeners()),
+      ...[...observers].map(() => 'size'),
+    ],
     contexts,
     newGame: (theme: ThemeType = 'DEFAULT') => {
       const game = new Game(container as unknown as HTMLElement, theme);

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -16,6 +16,9 @@ export const metadata: Metadata = {
   title: "Explod.io - Browser Rocket Launcher Game",
   description: "A fast-paced browser-based FPS with explosive rocket launcher combat and destructible enemies",
 };
+
+// Reach behind the camera and the rounded corners of a phone
+export const viewport: Viewport = { viewportFit: "cover" };
 
 export default function RootLayout({
   children,

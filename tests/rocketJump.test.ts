@@ -8,7 +8,7 @@ import { openPage } from './page';
 
 const EYE = GAME_CONFIG.PLAYER.HEIGHT;
 const { BLAST_RADIUS, PROJECTILE_DAMAGE } = GAME_CONFIG.ROCKET_LAUNCHER;
-const idle = { forward: false, backward: false, left: false, right: false, jump: false, fire: false, aim: false };
+const idle = { x: 0, z: 0, lookX: 0, lookY: 0, jump: false, fire: false, aim: false };
 const steps = { '30 fps': 1 / 30, '60 fps': 1 / 60, '144 fps': 1 / 144, 'bullet time': 0.05 / 60 };
 
 const page = openPage();
@@ -82,7 +82,7 @@ test('a thrown player steers at walking speed and stands still after landing', (
   const { game, player } = page.newGame();
   player.setCollidables([]);
   const straight = flight(player, 2, 1 / 60);
-  const steered = flight(player, 2, 1 / 60, { ...idle, right: true, forward: true }); // against the push
+  const steered = flight(player, 2, 1 / 60, { ...idle, x: 1, z: 1 }); // against the push
   const walked = GAME_CONFIG.PLAYER.SPEED * Math.SQRT1_2 * straight.seconds;
   assert.ok(Math.abs(steered.sideways - walked) < 1e-6, `${steered.sideways} m sideways`);
   assert.ok(Math.abs(steered.distance - (straight.distance - walked)) < 1e-6, `${steered.distance} m on`);
@@ -149,7 +149,8 @@ for (const theme of ['DEFAULT', 'CHRISTMAS'] as const) {
       for (let frame = 0; frame < 90; frame++) {
         if (frame % 15 === 0) {
           const key = () => random() < 0.5;
-          input = { ...idle, forward: key(), backward: key(), left: key(), right: key(), jump: key() };
+          const [ahead, back, left, right] = [key(), key(), key(), key()];
+          input = { ...idle, x: right ? 1 : left ? -1 : 0, z: back ? -1 : ahead ? 1 : 0, jump: key() };
         }
         player.processInput(input);
         player.update(1 / 30);

@@ -1,13 +1,18 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useState, useEffect } from 'react';
+import MenuButton from '@/components/MenuButton';
+import { useFingerTap } from '@/components/useFingerTap';
 import { ThemeType } from '@/config/themeConfig';
 import { getTheme, setTheme } from '@/utils/settings';
 
 export default function Home() {
   const [theme, setThemeState] = useState<ThemeType>('DEFAULT');
   const [mounted, setMounted] = useState(false);
+  const router = useRouter();
+  const fingerTap = useFingerTap(() => router.push('/game'));
 
   useEffect(() => {
     const id = window.setTimeout(() => {
@@ -26,20 +31,20 @@ export default function Home() {
   const isChristmas = theme === 'CHRISTMAS';
 
   return (
-    <div className={`min-h-screen flex items-center justify-center ${
+    <div className={`p-safe min-h-dvh flex items-center justify-center ${
       isChristmas
         ? 'bg-gradient-to-b from-[#0a1628] to-[#1a0a0a]'
         : 'bg-gradient-to-b from-gray-900 to-black'
     }`}>
-      <div className="text-center px-4">
-        <h1 className="text-5xl sm:text-7xl font-bold text-white mb-4">
+      <div className="text-center px-4 max-sm:py-8 short:py-4">
+        <h1 className="text-5xl sm:text-7xl short:text-5xl font-bold text-white mb-4 short:mb-2">
           {isChristmas ? (
             <>SANTA&apos;S <span className="text-red-500">DEFENSE</span></>
           ) : (
             <>EXPLOSION <span className="text-red-500">FPS</span></>
           )}
         </h1>
-        <p className="text-xl text-gray-400 mb-8 max-w-md mx-auto">
+        <p className="text-xl text-gray-400 mb-8 short:mb-4 max-w-md mx-auto">
           {isChristmas ? (
             'Defend the North Pole! Launch festive ornament bombs at the naughty invaders!'
           ) : (
@@ -49,6 +54,7 @@ export default function Home() {
 
         <Link
           href="/game"
+          {...fingerTap}
           className={`inline-block px-12 py-5 text-white text-2xl font-bold rounded-lg transition-all hover:scale-105 shadow-lg ${
             isChristmas
               ? 'bg-green-600 hover:bg-green-700 shadow-green-600/30'
@@ -61,8 +67,8 @@ export default function Home() {
         {/* Christmas Mode Toggle */}
         {mounted && (
           <div className="mt-6">
-            <button
-              onClick={toggleChristmasMode}
+            <MenuButton
+              onPress={toggleChristmasMode}
               className={`px-6 py-3 rounded-lg font-bold transition-all ${
                 isChristmas
                   ? 'bg-red-600 hover:bg-red-700 text-white'
@@ -70,7 +76,7 @@ export default function Home() {
               }`}
             >
               {isChristmas ? '🎄 Christmas Mode: ON' : '🎄 Christmas Mode: OFF'}
-            </button>
+            </MenuButton>
           </div>
         )}
 

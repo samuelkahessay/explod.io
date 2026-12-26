@@ -71,6 +71,27 @@ for (const held of [0, 5, 12, 25]) {
   });
 }
 
+const directions: Record<string, [number, number]> = {
+  KeyW: [0, 1],
+  ArrowDown: [0, -1],
+  KeyA: [-1, 0],
+  ArrowRight: [1, 0],
+  'KeyW KeyD': [1, 1],
+  'KeyS KeyA': [-1, -1],
+  'KeyW KeyS': [0, -1],
+  'KeyA KeyD': [1, 0],
+};
+for (const [keys, direction] of Object.entries(directions)) {
+  test(`${keys} steers to ${direction}`, () => {
+    for (const code of keys.split(' ')) send('keydown', { code });
+    const { x, z } = input.getInputState();
+    assert.deepEqual([x, z], direction);
+    assert.equal(input.isPlayerActive(), true);
+    for (const code of keys.split(' ')) send('keyup', { code });
+    assert.equal(input.isPlayerActive(), false);
+  });
+}
+
 test('a click or Space on a menu does not reach the game', () => {
   page.pointerLockElement = null;
   send('mousedown', { button: 0 });

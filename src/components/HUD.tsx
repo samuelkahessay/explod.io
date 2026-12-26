@@ -11,22 +11,18 @@ interface HUDProps {
   theme?: ThemeType;
 }
 
+// Christmas theme uses festive colors
+export function getHealthColor(healthPercent: number, isChristmas: boolean): string {
+  if (healthPercent > 60) return 'bg-green-500';
+  if (healthPercent > 30) return isChristmas ? 'bg-yellow-400' : 'bg-yellow-500';
+  return isChristmas ? 'bg-red-600' : 'bg-red-500';
+}
+
 const HUD: React.FC<HUDProps> = ({ health, maxHealth, score, enemiesKilled, theme = 'DEFAULT' }) => {
   const healthPercent = (health / maxHealth) * 100;
   const isChristmas = theme === 'CHRISTMAS';
 
-  // Christmas theme uses festive colors
-  const healthColor = isChristmas
-    ? healthPercent > 60
-      ? 'bg-green-500'
-      : healthPercent > 30
-        ? 'bg-yellow-400'
-        : 'bg-red-600'
-    : healthPercent > 60
-      ? 'bg-green-500'
-      : healthPercent > 30
-        ? 'bg-yellow-500'
-        : 'bg-red-500';
+  const healthColor = getHealthColor(healthPercent, isChristmas);
 
   const bgColor = isChristmas ? 'bg-red-900/60' : 'bg-black/50';
   const borderStyle = isChristmas ? 'border-2 border-green-500/50' : '';

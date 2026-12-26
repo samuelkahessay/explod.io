@@ -39,6 +39,7 @@ export class Player extends Entity implements IDamageable {
   private readonly scratchHorizontalMove = new THREE.Vector3();
   private readonly scratchFeet = new THREE.Vector3();
   private readonly scratchUp = new THREE.Vector3(0, 1, 0);
+  private readonly scratchView = new THREE.Euler(0, 0, 0, 'YXZ');
 
   // Weapon
   public weapon: RocketLauncher;
@@ -96,14 +97,10 @@ export class Player extends Entity implements IDamageable {
     // Apply gravity
     this.velocity.y -= this.GRAVITY * deltaTime;
 
-    // Get camera forward and right vectors (horizontal only)
-    const forward = this.scratchForward;
-    this.camera.getWorldDirection(forward);
-    forward.y = 0;
-    forward.normalize();
-
-    const right = this.scratchRight;
-    right.crossVectors(forward, this.scratchUp).normalize();
+    // The camera never tilts sideways, so its right is horizontal even when it
+    // looks straight up or down, where its own direction says nothing
+    const right = this.scratchRight.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    const forward = this.scratchForward.crossVectors(this.scratchUp, right);
 
     // Calculate horizontal movement
     const horizontalMove = this.scratchHorizontalMove;
@@ -155,12 +152,8 @@ export class Player extends Entity implements IDamageable {
   }
 
   public processInput(input: InputState): void {
-    this.moveDirection.set(0, 0, 0);
-
-    if (input.forward) this.moveDirection.z = 1;
-    if (input.backward) this.moveDirection.z = -1;
-    if (input.left) this.moveDirection.x = -1;
-    if (input.right) this.moveDirection.x = 1;
+    this.moveDirection.set(input.x, 0, input.z);
+    if (input.lookX || input.lookY) this.drag(input.lookX, input.lookY);
 
     // Handle ADS state
     this.isAiming = input.aim;
@@ -182,6 +175,16 @@ export class Player extends Entity implements IDamageable {
         this.weaponViewModel.triggerRecoil();
       }
     }
+  }
+
+  /** Turn the view by a drag in CSS pixels, slower while zoomed in. */
+  private drag(x: number, y: number): void {
+    const { DEFAULT_FOV } = GAME_CONFIG.PLAYER;
+    const turn = THREE.MathUtils.degToRad(GAME_CONFIG.TOUCH.LOOK_DEGREES_PER_PIXEL) * (this.camera.fov / DEFAULT_FOV);
+    const view = this.scratchView.setFromQuaternion(this.camera.quaternion);
+    view.y -= x * turn;
+    view.x = THREE.MathUtils.clamp(view.x - y * turn, -Math.PI / 2, Math.PI / 2);
+    this.camera.quaternion.setFromEuler(view);
   }
 
   public takeDamage(amount: number): void {
@@ -212,12 +215,9 @@ export class Player extends Entity implements IDamageable {
     this.controls.lock();
   }
 
+  /** Let go of the mouse, if this round holds it. */
   public unlock(): void {
-    this.controls.unlock();
-  }
-
-  public isLocked(): boolean {
-    return this.controls.isLocked;
+    if (this.controls.isLocked) this.controls.unlock();
   }
 
   /** Take a step, sliding along whatever is in the way. Returns the way made. */

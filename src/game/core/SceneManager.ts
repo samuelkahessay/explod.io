@@ -2,11 +2,15 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { FusedBloomPass } from './FusedBloomPass';
+import { GAME_CONFIG } from '@/config/gameConfig';
 import { ThemeType } from '@/config/themeConfig';
 
 // Layer constants for rendering order
 export const LAYER_DEFAULT = 0;
 export const LAYER_WEAPON = 1;
+
+/** Half of an angle in degrees, as a length at a distance of 1. */
+const halfWidth = (degrees: number) => Math.tan(THREE.MathUtils.degToRad(degrees / 2));
 
 export class SceneManager {
   public scene: THREE.Scene;
@@ -44,6 +48,7 @@ export class SceneManager {
   private sizeScratch = new THREE.Vector2();
 
   private container: HTMLElement;
+  private readonly containerSize = new ResizeObserver(() => this.onResize());
   private theme: ThemeType;
 
   constructor(container: HTMLElement, theme: ThemeType = 'DEFAULT') {
@@ -67,8 +72,8 @@ export class SceneManager {
     }
 
     // Camera
-    const aspect = container.clientWidth / container.clientHeight;
-    this.camera = new THREE.PerspectiveCamera(75, aspect, 0.1, 1000);
+    this.camera = new THREE.PerspectiveCamera(75, 1, 0.1, 1000);
+    this.fitCamera(container.clientWidth, container.clientHeight);
     this.camera.position.set(0, 1.8, 0);
     this.camera.layers.enableAll();
 
@@ -100,8 +105,21 @@ export class SceneManager {
 
     this.setupPostProcessing();
 
-    // Handle resize
+    // Handle resize. The window tells of a new pixel ratio, but iOS sends its
+    // event before a turned phone has its new layout, so watch the container too.
     window.addEventListener('resize', this.onResize);
+    this.containerSize.observe(container);
+  }
+
+  /** Fill the canvas, and widen a view that would be a tunnel. */
+  private fitCamera(width: number, height: number): void {
+    const { DEFAULT_FOV, MIN_FOV_ACROSS, MAX_FOV } = GAME_CONFIG.PLAYER;
+    const normal = halfWidth(DEFAULT_FOV);
+    const needed = halfWidth(MIN_FOV_ACROSS) / (width / height);
+    this.camera.aspect = width / height;
+    // Below 1 this widens every angle alike, the zoomed one too
+    this.camera.zoom = normal / Math.min(Math.max(normal, needed), halfWidth(MAX_FOV));
+    this.camera.updateProjectionMatrix();
   }
 
   private setupPostProcessing(): void {
@@ -116,14 +134,15 @@ export class SceneManager {
   private onResize = (): void => {
     // Respect pixel ratio cap (also used by performance tuning shortcuts)
     const pixelRatio = Math.min(window.devicePixelRatio, this.pixelRatioCap);
-    this.renderer.setPixelRatio(pixelRatio);
-
     const width = this.container.clientWidth;
     const height = this.container.clientHeight;
 
-    this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
+    // Both listeners report the same change
+    const size = this.renderer.getSize(this.sizeScratch);
+    if (size.x === width && size.y === height && this.renderer.getPixelRatio() === pixelRatio) return;
 
+    this.fitCamera(width, height);
+    this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(width, height);
     this.composer.setPixelRatio(pixelRatio);
     this.composer.setSize(width, height);
@@ -286,6 +305,7 @@ export class SceneManager {
 
   public dispose(): void {
     window.removeEventListener('resize', this.onResize);
+    this.containerSize.disconnect();
     this.bloomPass.dispose();
     this.composer.dispose();
     this.renderer.dispose();

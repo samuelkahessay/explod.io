@@ -9,16 +9,23 @@ import { ThemeType } from '@/config/themeConfig';
 import { getTheme } from '@/utils/settings';
 import HUD from './HUD';
 import Crosshair from './Crosshair';
+import MenuButton from './MenuButton';
 import PerfOverlay from './PerfOverlay';
+import TouchControls from './TouchControls';
+import TouchHUD from './TouchHUD';
 
 interface GameCanvasProps {
   onGameOver?: (score: number) => void;
 }
 
+const prefersTouch = () =>
+  window.matchMedia('(pointer: coarse)').matches || !('requestPointerLock' in Element.prototype);
+
 const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const gameRef = useRef<Game | null>(null);
   const showGameOverRef = useRef(false);
+  const lastPointerRef = useRef<string | null>(null);
 
   const [gameState, setGameState] = useState<GameState>({
     isRunning: false,
@@ -30,7 +37,8 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
     adsProgress: 0,
   });
 
-  const [isLocked, setIsLocked] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isTouch, setIsTouch] = useState(prefersTouch);
   const [showGameOver, setShowGameOver] = useState(false);
   const [theme, setTheme] = useState<ThemeType | null>(null);
   const [perfStats, setPerfStats] = useState<PerfStats | null>(null);
@@ -38,6 +46,24 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
   const [pointerLockFailed, setPointerLockFailed] = useState(false);
 
   const handleLockError = useCallback(() => setPointerLockFailed(true), []);
+
+  // Start, resume or retry, with fingers or with the mouse
+  const begin = useCallback((withTouch: boolean) => {
+    const game = gameRef.current;
+    if (!game) return;
+    setIsTouch(withTouch);
+    setPointerLockFailed(false);
+    showGameOverRef.current = false;
+    setShowGameOver(false);
+    game.begin(withTouch);
+    setIsPlaying(true);
+  }, []);
+
+  // Pause
+  const halt = useCallback(() => {
+    gameRef.current?.halt();
+    setIsPlaying(false);
+  }, []);
 
   // Load theme on mount - must complete before game initializes
   useEffect(() => {
@@ -77,30 +103,17 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
       if (newState.playerHealth <= 0 && !showGameOverRef.current) {
         setShowGameOver(true);
         showGameOverRef.current = true;
+        setIsPlaying(false);
         if (onGameOver) {
           onGameOver(newState.score);
         }
       }
     };
 
-    // Handle pointer lock changes
+    // With a mouse, a round runs while the browser grants pointer lock
     const handleLockChange = () => {
-      const locked = document.pointerLockElement === container;
-      setIsLocked(locked);
-      const state = game.getState();
-      if (!locked) {
-        if (state.isRunning && !state.isPaused) game.togglePause();
-        return;
-      }
-
-      setPointerLockFailed(false);
-      if (showGameOverRef.current) {
-        game.restart();
-        showGameOverRef.current = false;
-        setShowGameOver(false);
-      }
-      if (state.isPaused) game.togglePause();
-      else if (!state.isRunning) game.start();
+      if (document.pointerLockElement === container) begin(false);
+      else halt();
     };
 
     document.addEventListener('pointerlockchange', handleLockChange);
@@ -118,36 +131,49 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
       game.onStateUpdate = null;
       game.dispose();
     };
-  }, [handleLockError, onGameOver, theme]);
+  }, [begin, halt, handleLockError, onGameOver, theme]);
 
   useEffect(() => {
     const game = gameRef.current;
-    if (!game || !isLocked) return;
+    if (!game || !isPlaying) return;
     const interval = window.setInterval(() => setPerfStats(game.getPerfStats()), 250);
     return () => window.clearInterval(interval);
-  }, [isLocked]);
+  }, [isPlaying]);
 
-  // Start, resume, and restart only after the browser grants pointer lock.
+  // Nothing takes a finger away from the page the way pointer lock ends for a
+  // mouse, so another app, tab or window has to pause a touch round here
+  useEffect(() => {
+    if (!isPlaying || !isTouch) return;
+    document.addEventListener('visibilitychange', halt);
+    window.addEventListener('blur', halt);
+    return () => {
+      document.removeEventListener('visibilitychange', halt);
+      window.removeEventListener('blur', halt);
+    };
+  }, [halt, isPlaying, isTouch]);
+
+  // Whatever pressed the button plays the round. A mouse has to be captured first.
   const handleClick = useCallback(() => {
     const container = containerRef.current;
     if (!gameRef.current || !container || document.pointerLockElement === container) return;
 
-    setPointerLockFailed(false);
-    if (!container.requestPointerLock) {
-      handleLockError();
+    const isMouse = lastPointerRef.current ? lastPointerRef.current === 'mouse' : !isTouch;
+    if (!isMouse || !container.requestPointerLock) {
+      begin(true);
       return;
     }
+    setPointerLockFailed(false);
     try {
       container.requestPointerLock()?.catch(handleLockError);
     } catch {
       handleLockError();
     }
-  }, [handleLockError]);
+  }, [begin, handleLockError, isTouch]);
 
   if (initFailed) {
     return (
-      <div className="flex h-screen flex-col items-center justify-center gap-4 bg-black p-6 text-center text-white">
-        <p role="alert" className="text-xl">The game could not start. Use a desktop browser with WebGL 2 enabled.</p>
+      <div className="flex h-dvh flex-col items-center justify-center gap-4 bg-black p-6 text-center text-white">
+        <p role="alert" className="text-xl">The game could not start. It needs a browser with WebGL 2 turned on.</p>
         <Link href="/" className="underline">Back to home</Link>
       </div>
     );
@@ -156,7 +182,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
   // Show loading while theme loads
   if (theme === null) {
     return (
-      <div className="relative w-full h-screen bg-black flex items-center justify-center">
+      <div className="relative w-full h-dvh bg-black flex items-center justify-center">
         <div className="text-center">
           <div className="w-16 h-16 border-4 border-red-500 border-t-transparent rounded-full animate-spin mb-4 mx-auto" />
           <p className="text-white text-xl">Loading...</p>
@@ -166,17 +192,30 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
   }
 
   return (
-    <div className="relative w-full h-screen bg-black">
+    <div
+      className="relative w-full h-dvh bg-black"
+      onPointerDownCapture={(event) => { lastPointerRef.current = event.pointerType; }}
+    >
       <div
         ref={containerRef}
         className="w-full h-full cursor-crosshair"
         onClick={handleClick}
       />
 
-      <PerfOverlay stats={perfStats} />
+      {!isTouch && <PerfOverlay stats={perfStats} />}
 
       {/* HUD Overlay */}
-      {isLocked && !showGameOver && (
+      {isPlaying && isTouch && (
+        <TouchHUD
+          health={gameState.playerHealth}
+          maxHealth={GAME_CONFIG.PLAYER.HEALTH}
+          score={gameState.score}
+          enemiesKilled={gameState.enemiesKilled}
+          fps={perfStats?.fps ?? 0}
+          theme={theme}
+        />
+      )}
+      {isPlaying && !isTouch && !showGameOver && (
         <HUD
           health={gameState.playerHealth}
           maxHealth={GAME_CONFIG.PLAYER.HEALTH}
@@ -187,48 +226,58 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
       )}
 
       {/* Crosshair - Dynamic based on ADS */}
-      {isLocked && !showGameOver && (
+      {isPlaying && !showGameOver && (
         <Crosshair adsProgress={gameState.adsProgress} />
       )}
 
+      {isPlaying && isTouch && <TouchControls game={gameRef} onPause={halt} />}
+
       {/* Start Screen */}
-      {!isLocked && !showGameOver && !gameState.isRunning && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/70">
-          <div className="text-center">
-            <h1 className="text-6xl font-bold text-white mb-4">
+      {!isPlaying && !showGameOver && !gameState.isRunning && (
+        <div className="absolute inset-0 flex overflow-y-auto bg-black/70 p-safe">
+          <div className="m-auto px-4 text-center">
+            <h1 className="text-6xl max-sm:text-4xl short:text-4xl font-bold text-white mb-4 short:mb-1">
               {isChristmas ? "SANTA'S DEFENSE" : 'EXPLOSION FPS'}
             </h1>
-            <p className="text-2xl text-gray-300 mb-8">
+            <p className="text-2xl max-sm:text-xl short:text-xl text-gray-300 mb-8 short:mb-4">
               {isChristmas ? 'Defend the North Pole!' : 'Rocket Launcher Arena'}
             </p>
-            <button
-              onClick={handleClick}
+            <MenuButton
+              onPress={handleClick}
               className={`px-8 py-4 text-white text-xl font-bold rounded-lg transition-colors ${
                 isChristmas
                   ? 'bg-green-600 hover:bg-green-700'
                   : 'bg-red-600 hover:bg-red-700'
               }`}
             >
-              {isChristmas ? 'SAVE CHRISTMAS' : 'CLICK TO PLAY'}
-            </button>
-            <div className="mt-8 text-gray-400">
-              <p className="mb-2">Controls:</p>
-              <p>WASD - Move | Mouse - Aim | Left Click - Fire</p>
-              <p>Right Click - Scope | Space - Jump | ESC - Pause</p>
-            </div>
+              {isChristmas ? 'SAVE CHRISTMAS' : isTouch ? 'TAP TO PLAY' : 'CLICK TO PLAY'}
+            </MenuButton>
+            {isTouch ? (
+              <div className="mt-8 short:mt-4 text-balance text-gray-300">
+                <p>Left thumb moves, right thumb looks.</p>
+                <p>Hold the red button to fire, and drag from it to aim.</p>
+                <p className="mt-4 hidden portrait:max-sm:block">Turn your phone sideways to see more.</p>
+              </div>
+            ) : (
+              <div className="mt-8 text-gray-400">
+                <p className="mb-2">Controls:</p>
+                <p>WASD - Move | Mouse - Aim | Left Click - Fire</p>
+                <p>Right Click - Scope | Space - Jump | ESC - Pause</p>
+              </div>
+            )}
           </div>
         </div>
       )}
 
       {/* Game Over Screen */}
       {showGameOver && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/80">
-          <div className="text-center">
-            <h1 className="text-6xl font-bold text-red-500 mb-4">
+        <div className="absolute inset-0 flex overflow-y-auto bg-black/80 p-safe">
+          <div className="m-auto px-4 text-center">
+            <h1 className="text-6xl max-sm:text-4xl short:text-4xl font-bold text-red-500 mb-4 short:mb-1">
               {isChristmas ? 'CHRISTMAS LOST' : 'GAME OVER'}
             </h1>
-            <div className="text-white mb-8">
-              <p className="text-3xl mb-2">Score: {gameState.score.toLocaleString()}</p>
+            <div className="text-white mb-8 short:mb-4">
+              <p className="text-3xl short:text-2xl mb-2 short:mb-0">Score: {gameState.score.toLocaleString()}</p>
               <p className="text-xl text-gray-400">
                 {isChristmas ? 'Invaders Defeated' : 'Enemies Killed'}: {gameState.enemiesKilled}
               </p>
@@ -236,8 +285,8 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
                 Time Survived: {Math.floor(gameState.timeElapsed)}s
               </p>
             </div>
-            <button
-              onClick={handleClick}
+            <MenuButton
+              onPress={handleClick}
               className={`px-8 py-4 text-white text-xl font-bold rounded-lg transition-colors ${
                 isChristmas
                   ? 'bg-green-600 hover:bg-green-700'
@@ -245,19 +294,19 @@ const GameCanvas: React.FC<GameCanvasProps> = ({ onGameOver }) => {
               }`}
             >
               {isChristmas ? 'TRY AGAIN' : 'PLAY AGAIN'}
-            </button>
+            </MenuButton>
           </div>
         </div>
       )}
 
       {/* Paused Screen */}
-      {!isLocked && !showGameOver && gameState.isRunning && (
+      {!isPlaying && !showGameOver && gameState.isRunning && (
         <div className="absolute inset-0 flex items-center justify-center bg-black/50">
           <div className="text-center text-white">
             <h2 className="text-4xl font-bold mb-4">PAUSED</h2>
-            <button onClick={handleClick} className="rounded bg-white/20 px-6 py-3 text-xl hover:bg-white/30">
+            <MenuButton onPress={handleClick} className="rounded bg-white/20 px-6 py-3 text-xl hover:bg-white/30">
               Resume
-            </button>
+            </MenuButton>
           </div>
         </div>
       )}

@@ -2,21 +2,18 @@ import { InputState } from '../types/GameTypes';
 
 export class InputManager {
   // What is held right now
-  private inputState: InputState = {
-    forward: false,
-    backward: false,
-    left: false,
-    right: false,
-    jump: false,
-    fire: false,
-    aim: false,
-  };
+  private keys = { forward: false, backward: false, left: false, right: false };
+  private held = { jump: false, fire: false, aim: false };
+  private stick = { x: 0, z: 0 };
 
   // Presses that no frame has read yet. A tap can be over before the next frame.
   private tapped = { fire: false, jump: false };
 
-  // Mouse movement tracking for bullet time
-  private mouseDelta: { x: number; y: number } = { x: 0, y: 0 };
+  // What fingers dragged since the last frame. The mouse turns the view itself.
+  private dragged = { x: 0, y: 0 };
+
+  // Mouse and finger movement tracking for bullet time
+  private lookDelta: { x: number; y: number } = { x: 0, y: 0 };
 
   constructor() {
     this.setupListeners();
@@ -35,17 +32,12 @@ export class InputManager {
 
   // Keys and buttons released in another window or tab are never reported here,
   // and nothing pressed before a pause or a death may still count after it
-  private releaseAll = (): void => {
+  public releaseAll = (): void => {
+    this.stick = { x: 0, z: 0 };
+    this.dragged = { x: 0, y: 0 };
     this.tapped = { fire: false, jump: false };
-    this.inputState = {
-      forward: false,
-      backward: false,
-      left: false,
-      right: false,
-      jump: false,
-      fire: false,
-      aim: false,
-    };
+    this.keys = { forward: false, backward: false, left: false, right: false };
+    this.held = { jump: false, fire: false, aim: false };
   };
 
   private onPointerLockChange = (): void => {
@@ -60,25 +52,25 @@ export class InputManager {
     switch (event.code) {
       case 'KeyW':
       case 'ArrowUp':
-        this.inputState.forward = true;
+        this.keys.forward = true;
         break;
       case 'KeyS':
       case 'ArrowDown':
-        this.inputState.backward = true;
+        this.keys.backward = true;
         break;
       case 'KeyA':
       case 'ArrowLeft':
-        this.inputState.left = true;
+        this.keys.left = true;
         break;
       case 'KeyD':
       case 'ArrowRight':
-        this.inputState.right = true;
+        this.keys.right = true;
         break;
       case 'Space':
         // Without pointer lock Space presses a menu button
         if (!document.pointerLockElement) break;
         if (!event.repeat) this.tapped.jump = true;
-        this.inputState.jump = true;
+        this.held.jump = true;
         break;
     }
   };
@@ -87,22 +79,22 @@ export class InputManager {
     switch (event.code) {
       case 'KeyW':
       case 'ArrowUp':
-        this.inputState.forward = false;
+        this.keys.forward = false;
         break;
       case 'KeyS':
       case 'ArrowDown':
-        this.inputState.backward = false;
+        this.keys.backward = false;
         break;
       case 'KeyA':
       case 'ArrowLeft':
-        this.inputState.left = false;
+        this.keys.left = false;
         break;
       case 'KeyD':
       case 'ArrowRight':
-        this.inputState.right = false;
+        this.keys.right = false;
         break;
       case 'Space':
-        this.inputState.jump = false;
+        this.held.jump = false;
         break;
     }
   };
@@ -112,51 +104,82 @@ export class InputManager {
     if (!document.pointerLockElement) return;
     if (event.button === 0) {
       this.tapped.fire = true;
-      this.inputState.fire = true;
+      this.held.fire = true;
     } else if (event.button === 2) {
-      this.inputState.aim = true;
+      this.held.aim = true;
     }
   };
 
   private onMouseUp = (event: MouseEvent): void => {
     if (event.button === 0) {
-      this.inputState.fire = false;
+      this.held.fire = false;
     } else if (event.button === 2) {
-      this.inputState.aim = false;
+      this.held.aim = false;
     }
   };
 
   private onMouseMove = (event: MouseEvent): void => {
-    this.mouseDelta.x += Math.abs(event.movementX);
-    this.mouseDelta.y += Math.abs(event.movementY);
+    this.lookDelta.x += Math.abs(event.movementX);
+    this.lookDelta.y += Math.abs(event.movementY);
   };
+
+  public press(button: 'fire' | 'jump' | 'aim'): void {
+    if (button !== 'aim') this.tapped[button] = true;
+    this.held[button] = true;
+  }
+
+  public release(button: 'fire' | 'jump' | 'aim'): void {
+    this.held[button] = false;
+  }
+
+  /** Point the stick, or let go of it with 0, 0. x is right, z is ahead. */
+  public steer(x: number, z: number): void {
+    this.stick = { x, z };
+  }
+
+  /** Turn the view by a drag in CSS pixels. */
+  public look(x: number, y: number): void {
+    this.dragged.x += x;
+    this.dragged.y += y;
+    this.lookDelta.x += Math.abs(x);
+    this.lookDelta.y += Math.abs(y);
+  }
+
+  /** The stick wins over the keys. Of two opposite keys, back and right win. */
+  private direction(): Pick<InputState, 'x' | 'z'> {
+    if (this.stick.x || this.stick.z) return this.stick;
+    const { forward, backward, left, right } = this.keys;
+    return { x: right ? 1 : left ? -1 : 0, z: backward ? -1 : forward ? 1 : 0 };
+  }
 
   public getInputState(): InputState {
     const { fire, jump } = this.tapped;
     this.tapped = { fire: false, jump: false };
+    const { x: lookX, y: lookY } = this.dragged;
+    this.dragged = { x: 0, y: 0 };
     return {
-      ...this.inputState,
-      fire: this.inputState.fire || fire,
-      jump: this.inputState.jump || jump,
+      ...this.direction(),
+      lookX,
+      lookY,
+      fire: this.held.fire || fire,
+      jump: this.held.jump || jump,
+      aim: this.held.aim,
     };
   }
 
   // Check if player is providing any input (for bullet time)
   public isPlayerActive(): boolean {
-    const hasMovement =
-      this.inputState.forward ||
-      this.inputState.backward ||
-      this.inputState.left ||
-      this.inputState.right;
-    const hasMouseMovement = this.mouseDelta.x > 0.5 || this.mouseDelta.y > 0.5;
-    const hasFire = this.inputState.fire || this.tapped.fire;
-    const hasJump = this.inputState.jump || this.tapped.jump;
-    const hasAim = this.inputState.aim;
+    const { x, z } = this.direction();
+    const hasMovement = x !== 0 || z !== 0;
+    const hasLookMovement = this.lookDelta.x > 0.5 || this.lookDelta.y > 0.5;
+    const hasFire = this.held.fire || this.tapped.fire;
+    const hasJump = this.held.jump || this.tapped.jump;
+    const hasAim = this.held.aim;
 
-    // Reset mouse delta after checking
-    this.mouseDelta = { x: 0, y: 0 };
+    // Reset look delta after checking
+    this.lookDelta = { x: 0, y: 0 };
 
-    return hasMovement || hasMouseMovement || hasFire || hasJump || hasAim;
+    return hasMovement || hasLookMovement || hasFire || hasJump || hasAim;
   }
 
   public dispose(): void {
