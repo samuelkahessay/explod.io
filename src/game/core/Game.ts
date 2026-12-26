@@ -285,6 +285,7 @@ export class Game {
   /** Start, resume or retry, whichever comes next. */
   public begin(withTouch = false): void {
     this.withTouch = withTouch;
+    this.quality.settle();
     if (this.player.isDead()) this.restart();
     if (this.state.isPaused) this.togglePause();
     else if (!this.state.isRunning) this.start();

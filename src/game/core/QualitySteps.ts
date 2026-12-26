@@ -16,9 +16,14 @@ export class QualitySteps {
 
   constructor(private steps: QualityStep[]) {}
 
+  /** Leave out the next second. New shaders and buffers slow it down, after a start and after a step. */
+  public settle(): void {
+    this.seconds = [];
+    this.settling = true;
+  }
+
   /** Call this once for every second of play, with its frame rate. */
   public second(fps: number): void {
-    // New shaders and buffers slow down the second after a step
     if (this.settling) {
       this.settling = false;
       return;
@@ -41,7 +46,6 @@ export class QualitySteps {
     while (!undo && this.steps.length > 0) undo = this.steps.shift()!();
     if (!undo) return;
     this.tried = { undo, before };
-    this.seconds = [];
-    this.settling = true;
+    this.settle();
   }
 }

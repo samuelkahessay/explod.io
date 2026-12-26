@@ -65,6 +65,17 @@ test('one slow second changes nothing, and neither does a pause', () => {
   game.dispose();
 });
 
+test('slow seconds before and after a pause do not add up', () => {
+  const { game, play, seen } = phone(() => 30);
+  for (let i = 0; i < 4; i++) {
+    play(2.5);
+    game.halt();
+    game.begin(true);
+  }
+  assert.deepEqual(seen, [FULL]);
+  game.dispose();
+});
+
 test('a slow computer with a mouse keeps its picture', () => {
   const { game, play } = phone(() => 20, { withTouch: false });
   assert.deepEqual(play(10), [FULL]);
