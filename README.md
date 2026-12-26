@@ -60,9 +60,9 @@ src/
 ├── config/           # Game configuration and theme settings
 ├── game/
 │   ├── core/         # Game loop, scene manager, input handling
-│   ├── entities/     # Player, enemies, projectiles
-│   ├── systems/      # AI, damage, screen shake
-│   ├── particles/    # Explosion effects, blood, gibs
+│   ├── entities/     # Player, enemies, projectiles, explosions
+│   ├── systems/      # AI, damage, blood, gibs, screen shake
+│   ├── particles/    # Debris, dust, smoke, snow
 │   ├── weapons/      # Rocket launcher
 │   ├── world/        # Arena and lighting
 │   ├── types/        # TypeScript type definitions

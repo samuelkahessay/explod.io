@@ -6,6 +6,9 @@ export const GAME_CONFIG = {
     JUMP_SPEED: 8,
     HEIGHT: 1.8,
     RADIUS: 0.5,
+    // How much of a blast's push sideways reaches the player. Upwards it is all
+    // of it, for rocket jumps. At 1, a shot into a wall 2 m ahead throws them 6.6 m.
+    KNOCKBACK_SIDEWAYS: 0.5,
     // ADS settings
     ADS_FOV: 55,
     DEFAULT_FOV: 75,

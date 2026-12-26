@@ -8,8 +8,10 @@ import { GAME_CONFIG } from '@/config/gameConfig';
 import { ThemeType } from '@/config/themeConfig';
 import { CollisionUtils } from '../utils/CollisionUtils';
 
-// Spawn clear of the tree in the center of the Christmas arena.
+// Spawn clear of the tree in the center of the Christmas arena, and look at the
+// center. Straight ahead stands a wall, so near that the first shot would hurt.
 const SPAWN_POSITION = new THREE.Vector3(6, GAME_CONFIG.PLAYER.HEIGHT, -8);
+const SPAWN_VIEW = new THREE.Vector3(0, GAME_CONFIG.PLAYER.HEIGHT, 0);
 
 export class Player extends Entity implements IDamageable {
   // Health
@@ -63,6 +65,7 @@ export class Player extends Entity implements IDamageable {
     super(scene, SPAWN_POSITION);
     this.camera = camera;
     this.camera.position.copy(this.position);
+    this.camera.lookAt(SPAWN_VIEW);
     this.controls = new PointerLockControls(camera, domElement);
     this.mesh = this.createMesh();
     this.weapon = new RocketLauncher(scene, camera);
@@ -193,14 +196,11 @@ export class Player extends Entity implements IDamageable {
   }
 
   public applyKnockback(force: THREE.Vector3): void {
-    // Add knockback to velocity
-    this.velocity.add(force);
+    this.velocity.y += force.y;
+    this.velocity.x += force.x * GAME_CONFIG.PLAYER.KNOCKBACK_SIDEWAYS;
+    this.velocity.z += force.z * GAME_CONFIG.PLAYER.KNOCKBACK_SIDEWAYS;
     this.launched = true;
-
-    // If significant upward force and on ground, allow air control
-    if (force.y > 5) {
-      this.canJump = false; // In the air from knockback
-    }
+    this.canJump = false; // until they land
   }
 
   public isDead(): boolean {
@@ -295,7 +295,8 @@ export class Player extends Entity implements IDamageable {
     this.health = this.maxHealth;
     this.position.copy(SPAWN_POSITION);
     this.camera.position.copy(this.position);
-    this.camera.rotation.set(0, 0, 0);
+    this.camera.lookAt(SPAWN_VIEW);
+    this.camera.updateMatrixWorld();
     this.velocity.set(0, 0, 0);
     this.canJump = true;
     this.launched = false;

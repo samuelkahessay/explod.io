@@ -23,6 +23,7 @@ beforeEach(() => {
   shots = 0;
   player.weapon.onProjectileFired = () => shots++;
   player.camera.position.set(-15, EYE, -8); // open floor on all sides
+  player.camera.rotation.set(0, 0, 0);
   player.health = 1e6;
   game.begin();
 });

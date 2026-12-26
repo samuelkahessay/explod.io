@@ -54,6 +54,7 @@ test('the mouse plays as before', () => {
   let shots = 0;
   player.weapon.onProjectileFired = () => shots++;
   player.camera.position.set(-15, 1.8, -8); // open floor on all sides
+  player.camera.rotation.set(0, 0, 0);
   const from = player.camera.position.clone();
   page.lock();
   game.begin();

@@ -52,6 +52,7 @@ export class WeaponViewModel {
 
     // Add to scene
     this.scene.add(this.weaponGroup);
+    this.reset();
   }
 
   private createDefaultWeapon(): THREE.Group {
@@ -420,9 +421,12 @@ export class WeaponViewModel {
     this.weaponGroup.quaternion.multiply(this.scratchRecoilQuat);
   }
 
+  /** Hold the weapon still in front of the camera. */
   public reset(): void {
     this.adsProgress = 0;
     this.recoilAmount = 0;
+    this.bobTime = 0;
+    this.update(0, false, new THREE.Vector3());
   }
 
   public triggerRecoil(): void {
