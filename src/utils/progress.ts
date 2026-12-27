@@ -42,9 +42,10 @@ export function loadProfile(): Profile {
         count(r.score) === r.score && count(r.wave) === r.wave && count(r.kills) === r.kills &&
         (!r.daily || typeof r.daily === 'string')) : [],
     };
-    if (Object.hasOwn(arenas, data.arena) && profile.kills >= arenas[data.arena as ArenaId].kills) profile.arena = data.arena;
-    if (skins(profile).some(item => item.id === data.skin && item.ready)) profile.skin = data.skin;
-    if (blasts(profile).some(item => item.id === data.blast && item.ready)) profile.blast = data.blast;
+    const options = armory(profile);
+    if (readyIds(options.arenas).has(data.arena)) profile.arena = data.arena;
+    if (readyIds(options.skins).has(data.skin)) profile.skin = data.skin;
+    if (readyIds(options.blasts).has(data.blast)) profile.blast = data.blast;
     return profile;
   } catch {
     return { ...initial };
@@ -60,17 +61,38 @@ export function saveProfile(profile: Profile) {
   }
 }
 
-export const skins = (p: Profile) => [
+const skins = (p: Profile) => [
   { id: 'classic', ready: true, goal: 'Standard issue' },
   { id: 'solar', ready: p.direct >= 3, goal: 'Land 3 direct hits' },
   { id: 'frost', ready: p.bosses >= 1, goal: 'Defeat a boss' },
 ] as const;
 
-export const blasts = (p: Profile) => [
+const blasts = (p: Profile) => [
   { id: 'classic', ready: true, goal: 'Standard issue' },
   { id: 'plasma', ready: p.multi >= 1, goal: 'Get a multi-kill' },
   { id: 'nova', ready: p.airborne >= 1, goal: 'Get an airborne kill' },
 ] as const;
+
+const arenaIds = Object.keys(arenas) as ArenaId[];
+
+export function armory(profile: Profile) {
+  return {
+    arenas: arenaIds.map(id => ({ id, ...arenas[id], ready: profile.kills >= arenas[id].kills })),
+    skins: skins(profile),
+    blasts: blasts(profile),
+  };
+}
+
+type Option = { id: string; ready: boolean };
+
+function readyIds(options: readonly Option[]) {
+  return new Set(options.filter(item => item.ready).map(item => item.id));
+}
+
+function newlyReady<T extends Option>(before: readonly T[], after: readonly T[]) {
+  const previous = readyIds(before);
+  return after.filter(item => item.ready && !previous.has(item.id));
+}
 
 export function dailyChallenge(date = new Date()) {
   const daily = date.toISOString().slice(0, 10);
@@ -98,10 +120,12 @@ export function recordRun(profile: Profile, state: GameState, arena: ArenaId, da
     airborne: profile.airborne + (state.airKills ?? 0),
     scores: [...profile.scores.filter(r => daily ? !r.daily : r.daily === dailyChallenge().daily), ...scores],
   };
+  const before = armory(profile);
+  const after = armory(updated);
   const unlocks = [
-    ...Object.values(arenas).filter(a => profile.kills < a.kills && updated.kills >= a.kills).map(a => a.name),
-    ...skins(updated).filter((s, i) => s.ready && !skins(profile)[i].ready).map(s => s.id + ' launcher'),
-    ...blasts(updated).filter((s, i) => s.ready && !blasts(profile)[i].ready).map(s => s.id + ' blast'),
+    ...newlyReady(before.arenas, after.arenas).map(a => a.name),
+    ...newlyReady(before.skins, after.skins).map(s => s.id + ' launcher'),
+    ...newlyReady(before.blasts, after.blasts).map(s => s.id + ' blast'),
   ];
   return { profile: updated, run, best: Math.max(run.score, best), newBest: run.score > best, unlocks };
 }
